@@ -10,12 +10,37 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc13; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc13-722F37">
+  <img alt="Código v0.9.21rc14; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc14-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## Requisitos oficiais de hardware
+
+**4 GB de RAM são a meta mínima de engenharia, 8 GB a configuração recomendada e 16 GB a ideal.** O objetivo é manter a aplicação acessível inclusive em computadores educacionais de baixo desempenho, com inferência local leve e recursos sob demanda.
+
+| Recurso | Mínimo ECO | Recomendado ECO | Ideal Balanced |
+| --- | --- | --- | --- |
+| RAM nominal | 4 GB | 8 GB | 16 GB |
+| CPU física / threads de referência | 2 / 4 | 4 / 8 | 8 / 16 |
+| Exemplo AMD | Ryzen 3 3200U (2/4) | Ryzen 3 5300U (4/8) | Ryzen 7 5700U (8/16) |
+| Exemplo Intel | Core i3-7100U (2/4) | Core i5-1135G7 (4/8) | Core i7-11800H (8/16) |
+| Armazenamento | SSD, 15 GiB livres | SSD NVMe, 30 GiB livres | SSD NVMe, 60 GiB livres |
+| SWAP sugerida | 4 GB | 4 GB | 4–8 GB |
+| Arquitetura | x86-64 | x86-64 | x86-64 |
+| GPU dedicada | Dispensável | Opcional | Opcional |
+| Sistema | Ubuntu 24.04 LTS | Ubuntu 24.04 LTS | Ubuntu LTS compatível |
+
+Fontes dos exemplos: [AMD Ryzen 3 3200U](https://www.amd.com/en/support/downloads/drivers.html/processors/ryzen/ryzen-3000-series/amd-ryzen-3-3200u.html), [AMD Ryzen 5000 Mobile](https://www.amd.com/en/newsroom/press-releases/2021-1-12-amd-announces-world-s-best-mobile-processors-in-c.html), [Intel i3-7100U](https://www.intel.com/content/www/us/en/products/sku/95442/intel-core-i37100u-processor-3m-cache-2-40-ghz/specifications.html), [Intel i5-1135G7](https://www.intel.com/content/www/us/en/products/sku/208658/intel-core-i51135g7-processor-8m-cache-up-to-4-20-ghz/specifications.html), [Intel i7-11800H](https://www.intel.com/content/www/us/en/products/sku/213803/intel-core-i711800h-processor-24m-cache-up-to-4-60-ghz/specifications.html).
+
+Os processadores são exemplos por núcleos físicos e threads, não equipamentos individualmente homologados. CPU, RAM efetiva, largura de banda, drivers e temperatura influenciam a inferência. A CI limita duas CPUs lógicas, 4.000.000.000 bytes compartilhados e zero swap; isso não equivale a um desktop físico com 4 GB. SSD e SWAP são sugestões; não substituem RAM. GPU não é requisito. O instalador automático tem como alvo Ubuntu reconhecido com Python 3.12+; outras distribuições permanecem em diagnóstico. Modelos maiores e inferência multimodal simultânea não estão homologados. Diagnóstico passivo: `python -m nexus.platforms.hardware`.
+
+## v0.9.21-rc.14 — homologação final e requisitos
+
+A suíte de 4 GB passa a incluir Vosk PT-BR real com áudio sintético e duas imagens sintéticas para Moondream real, em sequência após conversação, OCR e Piper. O gate final de estabilidade está na [issue #128](https://github.com/ricardogomesbarreto/Nexus-Core/issues/128), complementando #119 e #114. [Notas da RC14](docs/RELEASE_NOTES_v0.9.21rc14.md). CI e aceite físico pendentes; a versão estável requer evidência de hardware real.
+
 
 ## v0.9.21-rc.13 — diagnóstico de hardware e preparação operacional
 
