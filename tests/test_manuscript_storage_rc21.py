@@ -1,0 +1,70 @@
+from pathlib import Path
+
+import pytest
+
+from nexus.agent.manuscript import Manuscripts
+from nexus.platforms.storage import version_inventory
+from nexus.security.paths import PathSecurity
+
+
+def test_manuscript_order_reference_and_no_overwrite(tmp_path):
+    policy = PathSecurity()
+    policy.home = tmp_path
+    policy.protected_paths = []
+    store = Manuscripts(policy)
+    store.create("redes", "Redes de computadores", "livro")
+    store.add("redes", 2, "Segundo", "Texto B")
+    store.add("redes", 1, "Primeiro", "Texto A")
+    store.reference("redes", 1, "Autor. Título. 2026.")
+    output = Path(store.export("redes", "rascunho"))
+    text = output.read_text()
+    assert text.index("Texto A") < text.index("Texto B") < text.index("Autor. Título.")
+    with pytest.raises(FileExistsError):
+        store.add("redes", 1, "Outro", "Não sobrescrever")
+    with pytest.raises(FileExistsError):
+        store.export("redes", "rascunho")
+    assert output.read_text() == text
+    with pytest.raises(ValueError):
+        store.create("../escape", "Outro", "livro")
+
+
+def test_manuscript_refuses_symlink(tmp_path):
+    policy = PathSecurity()
+    policy.home = tmp_path
+    policy.protected_paths = []
+    store = Manuscripts(policy)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    store.root.symlink_to(outside, target_is_directory=True)
+    with pytest.raises(PermissionError):
+        store.create("redes", "Livro", "livro")
+    assert not list(outside.iterdir())
+
+
+def test_storage_protects_current_previous_and_reports_candidates(tmp_path):
+    versions = tmp_path / "versions"
+    versions.mkdir()
+    for version in ("v0.9.11", "v0.9.12", "v0.9.19.dev1", "v0.9.21rc4"):
+        (versions / version).mkdir()
+    (tmp_path / "current").symlink_to(versions / "v0.9.19.dev1")
+    (tmp_path / "previous").symlink_to(versions / "v0.9.12")
+    report = version_inventory(tmp_path, measure=lambda _: 100)
+    assert report["candidate_bytes"] == 200
+    assert {v["version"] for v in report["versions"] if v["status"] == "protected"} == {"v0.9.12", "v0.9.19.dev1"}
+    (tmp_path / "previous").unlink()
+    report = version_inventory(tmp_path, measure=lambda _: 100)
+    assert report["candidate_bytes"] == 0 and report["blockers"]
+    assert len(list(versions.iterdir())) == 4
+
+
+def test_manuscript_preview_never_saves_and_flags_partial(tmp_path):
+    from nexus.agent.manuscript import preview_section
+    from nexus.models.contracts import ModelResponse
+    class Provider:
+        def generate(self, request):
+            assert not request.json_mode
+            return ModelResponse("Uma seção.", "test", True, 20, 10, truncated=True)
+    result = preview_section("artigo", "Redes de computadores", Provider())
+    assert result == {"text": "Uma seção.", "partial": True, "saved": False, "model": "test"}
+    with pytest.raises(ValueError, match="incompleta"):
+        preview_section("revisar", "Um curso.", Provider())

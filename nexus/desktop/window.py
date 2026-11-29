@@ -1542,7 +1542,7 @@ class DesktopWindow:
                 raise VisionError("Análise cancelada.")
             service = self.vision if self.vision is not None else LocalVision(settings)
             if isinstance(service, LocalVision):
-                frame = service.prepare_camera_frame(frame)
+                frame = service.prepare_camera_frame(frame, preserve_text=service.requests_text(question))
                 if self._cancel_requested or self._closing:
                     raise VisionError("Análise cancelada.")
             result = self._describe_authorized_image(service, frame, question)
@@ -1733,7 +1733,10 @@ class DesktopWindow:
                 else:
                     image = service.image_from_file(selection)
             elif source == "camera":
-                image = service.camera(selection)
+                if isinstance(service, LocalVision) and service.requests_text(question):
+                    image = service.camera(selection, preserve_text=True)
+                else:
+                    image = service.camera(selection)
             elif source == "window":
                 image = service.selected_screen(window=True)
             elif source == "display":

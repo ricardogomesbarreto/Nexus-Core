@@ -616,3 +616,24 @@ def test_qwen35_model_respects_eco_memory_guard(monkeypatch):
     with pytest.raises(VisionError, match="Memória insuficiente"):
         LocalVision(Settings(), transport=transport).describe(image_bytes(), model="qwen3.5:0.8b")
     assert not transport.calls
+
+
+def test_camera_preserves_ocr_detail_without_changing_default(monkeypatch):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    service = LocalVision(Settings())
+    commands = []
+    monkeypatch.setattr("nexus.vision.local.shutil.which", lambda name: "/usr/bin/ffmpeg")
+    service._capture = lambda args, **kwargs: commands.append((args, kwargs)) or image_bytes()
+    service.camera(0)
+    service.camera(0, preserve_text=True)
+    assert commands[0][1]["max_edge"] == service.resource_budget.vision_edge
+    assert commands[1][1]["max_edge"] == 1536
+    assert "scale=1536:1536:" in commands[1][0][commands[1][0].index("-vf") + 1]
+
+
+def test_visual_length_termination_is_marked_partial():
+    service = LocalVision(Settings(), transport=Transport(
+        {"done": True, "done_reason": "length", "message": {"content": "Uma sala com"}}))
+    result = service.describe(image_bytes(), model="gemma3:4b")
+    assert result["description"].startswith("Uma sala com")
+    assert "Descrição parcial" in result["description"]
