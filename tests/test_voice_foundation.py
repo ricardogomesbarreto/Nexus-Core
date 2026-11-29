@@ -95,3 +95,17 @@ def test_neural_backend_diagnostic_without_espeak(monkeypatch, tmp_path):
     assert result["masculine_backend"] == "piper"
     assert not result["checks"]["espeak_ng"]
     assert not result["speaker_tested"]
+
+
+def test_pipewire_only_diagnostic_does_not_require_alsa(monkeypatch, tmp_path):
+    from nexus.voice.local import LocalRecognizer
+    monkeypatch.setattr(diagnostics.shutil, "which",
+                        lambda name: "/usr/bin/pw-record" if name == "pw-record" else None)
+    monkeypatch.setattr(diagnostics.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(LocalRecognizer, "capture_command",
+                        classmethod(lambda cls: ["/usr/bin/pw-record", "--raw", "-"]))
+    result = diagnostics.inspect_voice(tmp_path)
+    assert result["recognition_ready_to_try"]
+    assert result["microphone_backend"] == "pipewire"
+    assert not result["checks"]["alsa_arecord"]
+    assert not result["microphone_tested"]
