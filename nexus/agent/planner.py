@@ -469,7 +469,8 @@ class AgentPlanner:
                 "Criação gráfica local produz apenas cartaz com texto; "
                 "não prometa fotografias geradas por IA. Edição de foto "
                 "suporta somente as operações descritas nos contratos. "
-                "Se faltar caminho de destino explícito, peça-o antes de agir. " +
+                "Se faltar caminho de destino explícito, peça-o antes de agir. "
+                + CONVERSATION_STYLE + " " +
                 ("Esta mensagem é uma pergunta ou conversa. Responda diretamente "
                  "com JSON de tipo message; não consulte ferramentas. "
                  if conversational else "Ferramentas disponíveis: "
