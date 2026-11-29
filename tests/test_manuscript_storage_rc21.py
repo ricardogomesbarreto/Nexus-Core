@@ -68,3 +68,15 @@ def test_manuscript_preview_never_saves_and_flags_partial(tmp_path):
     assert result == {"text": "Uma seção.", "partial": True, "saved": False, "model": "test"}
     with pytest.raises(ValueError, match="incompleta"):
         preview_section("revisar", "Um curso.", Provider())
+
+
+def test_conservative_revision_preserves_user_example_without_model():
+    from nexus.agent.manuscript import preview_section
+    from nexus.agent.writing import conservative_revision
+    source = "É importante destacar que o curso possui 80 horas de duração."
+    result = preview_section("revisar", source + "\n")
+    assert result["text"] == "O curso possui 80 horas de duração."
+    assert result["model"] == "local-rule"
+    assert not result["partial"] and not result["saved"]
+    assert conservative_revision("O curso tem 80 horas.") is None
+    assert conservative_revision("Amostra: Uso 2 exemplos.\nTexto: " + source) is None
