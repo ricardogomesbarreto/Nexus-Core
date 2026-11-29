@@ -281,3 +281,28 @@ def test_moondream_preserves_explicit_question_and_reports_empty_response(monkey
     payload, _ = transport.calls[0]
     assert payload["messages"][0]["content"] == "What color is the object?"
     assert payload["options"]["num_ctx"] == 2048
+
+
+def test_screen_ocr_uses_local_text_without_ollama(monkeypatch):
+    transport = Transport({})
+    service = LocalVision(Settings(), transport=transport)
+    monkeypatch.setattr("nexus.vision.local.shutil.which", lambda name: "/usr/bin/tesseract")
+    def run(args, **kwargs):
+        assert args == ["/usr/bin/tesseract", "stdin", "stdout", "-l", "por+eng", "--psm", "11"]
+        assert kwargs["env"]["OMP_THREAD_LIMIT"] == "1"
+        assert kwargs["timeout"] == 12
+        assert kwargs["input"].startswith(b"\\x89PNG".replace(b"\\x89", bytes([137])))
+        return subprocess.CompletedProcess(args, 0, stdout="NEXUS CORE — Conversa local".encode())
+    monkeypatch.setattr("nexus.vision.local.subprocess.run", run)
+    result = service.describe_screen(image_bytes())
+    assert result["model"] == "tesseract:por+eng"
+    assert "NEXUS CORE" in result["description"]
+    assert not transport.calls
+
+
+def test_screen_ocr_missing_falls_back_to_visual_model(monkeypatch):
+    transport = Transport({"done": True, "message": {"content": "Uma janela."}})
+    service = LocalVision(Settings(), transport=transport)
+    monkeypatch.setattr("nexus.vision.local.shutil.which", lambda name: None)
+    assert service.describe_screen(image_bytes())["description"] == "Uma janela."
+    assert len(transport.calls) == 1
