@@ -5,6 +5,8 @@ network egress, agent actions or screenshot uploads to third-party services.
 """
 
 import base64
+import csv
+import math
 import fcntl
 import glob
 import io
@@ -478,6 +480,35 @@ class LocalVision:
                     process.kill()
                     process.communicate()
 
+    @staticmethod
+    def _camera_ocr_tsv(output: bytes) -> tuple[str, float | None]:
+        """Word-level engine confidence, not a calibrated accuracy probability."""
+        if len(output) > 1024 * 1024:
+            raise VisionError("Resultado OCR excede o limite de diagnóstico.")
+        rows = csv.DictReader(io.StringIO(output.decode("utf-8", errors="replace")),
+                              delimiter="\t", quoting=csv.QUOTE_NONE)
+        lines = {}
+        scores = []
+        for index, row in enumerate(rows):
+            if index >= 4000:
+                raise VisionError("Resultado OCR excede o limite de diagnóstico.")
+            if row.get("level") != "5":
+                continue
+            word = (row.get("text") or "").strip()
+            if not word:
+                continue
+            try:
+                score = float(row.get("conf") or "-1")
+            except ValueError:
+                continue
+            if not math.isfinite(score) or not 0 <= score <= 100:
+                continue
+            key = tuple(row.get(k) for k in ("page_num", "block_num", "par_num", "line_num"))
+            lines.setdefault(key, []).append(word)
+            scores.append(score)
+        return "\n".join(" ".join(words) for words in lines.values()), (
+            round(sum(scores) / len(scores), 1) if scores else None)
+
     def _screen_ocr(self, image: bytes, *, explicit: bool, camera_text: bool = False,
                     is_cancelled: Callable[[], bool] | None = None) -> dict | None:
         def check_cancelled():
@@ -491,19 +522,30 @@ class LocalVision:
             check_cancelled()
             try:
                 result = self._run_ocr(
-                    [binary, "stdin", "stdout", "-l", "por+eng", "--psm", "11"],
+                    [binary, "stdin", "stdout", "-l", "por+eng", "--psm", "11"]
+                    + (["tsv"] if camera_text else []),
                     normalized, is_cancelled,
                 )
             except (OSError, subprocess.TimeoutExpired):
                 result = None
             check_cancelled()
             if result is not None and result.returncode == 0:
-                extracted = result.stdout.decode("utf-8", errors="replace").strip()
+                confidence = None
+                if camera_text:
+                    extracted, confidence = self._camera_ocr_tsv(result.stdout)
+                else:
+                    extracted = result.stdout.decode("utf-8", errors="replace").strip()
                 if len(re.findall(r"\w", extracted)) >= (1 if explicit else 12):
-                    return {"model": "tesseract:por+eng",
-                            "description": "Texto reconhecido na imagem (OCR local; "
-                            "objetos e layout não foram interpretados):\n\n"
-                            + extracted[:self.MAX_RESPONSE - 120]}
+                    description = ("Texto reconhecido na imagem (OCR local; "
+                                   "objetos e layout não foram interpretados):\n\n"
+                                   + extracted[:self.MAX_RESPONSE - 180])
+                    answer = {"model": "tesseract:por+eng", "description": description}
+                    if camera_text:
+                        answer["ocr_mean_word_confidence"] = confidence
+                        answer["ocr_uncertain"] = confidence is None or confidence < 70
+                        if answer["ocr_uncertain"]:
+                            answer["description"] += "\n\n[Leitura incerta: confira a foto, a iluminação e a distância.]"
+                    return answer
         if explicit:
             raise VisionError(
                 "OCR local indisponível ou nenhum texto legível. Confira Tesseract, "
