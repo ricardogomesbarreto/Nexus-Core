@@ -354,3 +354,23 @@ def test_compact_concise_policy_is_opt_in_and_excludes_tools(
     assert payload["messages"][0]["content"].startswith("Regra original.")
     assert ("2 a 3 frases" in payload["messages"][0]["content"]) is expected
     assert payload["options"]["num_predict"] == budget.text_predict
+
+
+def test_writing_context_opt_in_does_not_change_chat_or_memory_policy(monkeypatch):
+    from nexus.agent.writing import writing_request
+    from nexus.models.ollama_provider import OllamaProvider
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+    transport = Transport()
+    provider = OllamaProvider(model="tiny", transport=transport)
+    provider.resource_budget = ResourceBudget.detect(requested="eco", total_bytes=4 * GIB,
+                                                     available_bytes=3 * GIB, cores=2)
+    provider.generate(ModelRequest(prompt="Pergunta"))
+    provider.generate(writing_request("revisar", "O curso tem 80 horas."))
+    regular, writing = [call[0] for call in transport.calls]
+    assert regular["options"]["num_ctx"] == 768
+    assert regular["options"]["num_predict"] == 128
+    assert writing["options"]["num_ctx"] == 1536
+    assert writing["options"]["num_predict"] == 192
+    assert writing["options"]["num_batch"] == regular["options"]["num_batch"]
+    assert writing["options"]["num_thread"] == regular["options"]["num_thread"]
+    assert writing["keep_alive"] == regular["keep_alive"] == "0s"
