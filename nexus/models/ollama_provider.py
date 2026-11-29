@@ -137,13 +137,17 @@ class OllamaProvider:
                 "request deve ser ModelRequest"
             )
 
+        budget = getattr(self, "resource_budget", None)
         messages = []
 
         if request.system_prompt is not None:
             messages.append(
                 {
                     "role": "system",
-                    "content": request.system_prompt,
+                    "content": (request.system_prompt + "\nResponda diretamente em 2 a 3 frases curtas, sem repetir a pergunta. Se o usuário pedir detalhes, preserve a explicação necessária."
+                                if budget is not None and budget.compact
+                                and request.concise_if_compact and not request.json_mode
+                                else request.system_prompt),
                 }
             )
 
@@ -168,7 +172,6 @@ class OllamaProvider:
             payload["format"] = request.response_schema or "json"
         if request.max_output_tokens is not None:
             payload["options"]["num_predict"] = request.max_output_tokens
-        budget = getattr(self, "resource_budget", None)
         if budget is not None:
             if budget.compact:
                 payload["keep_alive"] = self._compact_keep_alive(
