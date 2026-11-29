@@ -16,6 +16,8 @@ ollama pull qwen3:1.7b
 timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py
 # After text-model unload, validate real offline OCR in the same memory budget.
 timeout 2m python3 tests/acceptance/ocr_4gb.py
+# Actual neural synthesis, with a WAV validation player instead of physical audio.
+timeout 4m python3 tests/acceptance/piper_4gb.py
 cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat
 test "$(awk '$1=="oom_kill"{print $2}' /sys/fs/cgroup/memory.events)" = 0
 test "$(awk '$1=="oom"{print $2}' /sys/fs/cgroup/memory.events)" = 0
