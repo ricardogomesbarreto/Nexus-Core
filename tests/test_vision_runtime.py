@@ -306,3 +306,30 @@ def test_screen_ocr_missing_falls_back_to_visual_model(monkeypatch):
     monkeypatch.setattr("nexus.vision.local.shutil.which", lambda name: None)
     assert service.describe_screen(image_bytes())["description"] == "Uma janela."
     assert len(transport.calls) == 1
+
+
+@pytest.mark.parametrize("question", ["Leia o texto da imagem.", "O que está escrito na tela?", "TRANSCR EVA o texto"])
+def test_explicit_ocr_question_routing(monkeypatch, question):
+    expected = question != "TRANSCR EVA o texto"
+    assert LocalVision.requests_text(question) is expected
+
+
+def test_explicit_ocr_short_text_does_not_load_ollama(monkeypatch):
+    transport = Transport({})
+    service = LocalVision(Settings(), transport=transport)
+    monkeypatch.setattr("nexus.vision.local.shutil.which", lambda n: "/usr/bin/tesseract")
+    monkeypatch.setattr("nexus.vision.local.subprocess.run",
+                        lambda args, **kw: subprocess.CompletedProcess(args, 0, stdout=b"OK"))
+    result = service.describe(image_bytes(), question="Leia o texto da imagem")
+    assert result["model"] == "tesseract:por+eng"
+    assert result["description"].endswith("OK")
+    assert not transport.calls
+
+
+def test_explicit_ocr_missing_does_not_invent_visual_answer(monkeypatch):
+    transport = Transport({})
+    service = LocalVision(Settings(), transport=transport)
+    monkeypatch.setattr("nexus.vision.local.shutil.which", lambda n: None)
+    with pytest.raises(VisionError, match="OCR local indisponível"):
+        service.describe(image_bytes(), question="Leia a tela")
+    assert not transport.calls
