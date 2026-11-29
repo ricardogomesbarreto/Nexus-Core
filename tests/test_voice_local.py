@@ -386,7 +386,9 @@ def test_male_piper_uses_gentle_pacing_and_local_player(monkeypatch, tmp_path):
     monkeypatch.setattr(voice_module.subprocess, "Popen",
                         lambda args, **kw: commands.append((args, kw)) or Process(args, **kw))
     LocalSpeaker().speak("  Olá   mundo  ", "Masculina")
-    assert commands[0][0][-2:] == ["--length-scale", "1.05"]
+    assert commands[0][0][-2:] == ["--length-scale", "1.0"]
+    assert commands[0][0][commands[0][0].index("--sentence-silence") + 1] == "0.24"
+    assert "--noise-w-scale" in commands[0][0]
     assert commands[1][0][0] == "/usr/bin/pw-play"
 
 
