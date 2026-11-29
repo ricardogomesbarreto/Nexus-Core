@@ -34,7 +34,9 @@ class InstalledModels:
         return {"done": True, "message": {"content": "Uma imagem vermelha."}}
 
 
-def test_visual_inference_refuses_text_only_ollama_with_install_hint():
+def test_visual_inference_refuses_text_only_ollama_with_install_hint(monkeypatch):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "balanced")
+    monkeypatch.delenv("NEXUS_VISION_MODEL", raising=False)
     transport = InstalledModels(["qwen3:1.7b"])
     vision = LocalVision(Settings(), transport=transport)
     with pytest.raises(VisionError, match="ollama pull gemma3:4b"):
