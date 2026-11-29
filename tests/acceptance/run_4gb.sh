@@ -14,6 +14,8 @@ for attempt in {1..60}; do
 done
 ollama pull qwen3:1.7b
 timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py
+# Same runner, same model, alternating paired policy trials.
+timeout 6m python3 tests/acceptance/paired_text_4gb.py
 # After text-model unload, validate real offline OCR in the same memory budget.
 timeout 2m python3 tests/acceptance/ocr_4gb.py
 # Actual neural synthesis, with a WAV validation player instead of physical audio.

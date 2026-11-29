@@ -130,8 +130,10 @@ class ModelRequest:
     response_schema: dict[str, Any] | None = None
     max_output_tokens: int | None = None
     timeout_seconds: float | None = None
+    concise_if_compact: bool = False
 
     def __post_init__(self) -> None:
+        _validate_boolean("concise_if_compact", self.concise_if_compact)
         _validate_non_blank_text(
             "prompt",
             self.prompt,

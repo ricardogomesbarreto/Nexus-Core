@@ -387,7 +387,7 @@ class AgentPlanner:
                     "ou fatos atuais. Reconheça limites e peça detalhes quando necessário."
                 ),
                 context_length=2048, think=False, max_output_tokens=192,
-                timeout_seconds=45,
+                timeout_seconds=45, concise_if_compact=True,
             )
             stream = getattr(self.model_router, "generate_stream", None)
             response = (stream(request, on_partial=on_partial,

@@ -329,3 +329,28 @@ def test_compact_model_lease_requires_stream_and_live_headroom(monkeypatch):
     ):
         monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: available))
         assert provider._compact_keep_alive(budget, streaming=streaming, is_cancelled=None) == expected
+
+
+@pytest.mark.parametrize("mode,total_gib,enabled,json_mode,expected", [
+    ("eco", 4, True, False, True),
+    ("eco", 4, False, False, False),
+    ("eco", 4, True, True, False),
+    ("eco", 8, True, False, False),
+    ("balanced", 16, True, False, False),
+])
+def test_compact_concise_policy_is_opt_in_and_excludes_tools(
+    monkeypatch, mode, total_gib, enabled, json_mode, expected
+):
+    from nexus.models.ollama_provider import OllamaProvider
+    budget = ResourceBudget.detect(requested=mode, total_bytes=total_gib * GIB,
+                                   available_bytes=3 * GIB, cores=4)
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+    transport = Transport()
+    provider = OllamaProvider(model="tiny", transport=transport)
+    provider.resource_budget = budget
+    provider.generate(ModelRequest(prompt="Pergunta", system_prompt="Regra original.",
+                                   concise_if_compact=enabled, json_mode=json_mode))
+    payload = transport.calls[0][0]
+    assert payload["messages"][0]["content"].startswith("Regra original.")
+    assert ("2 a 3 frases" in payload["messages"][0]["content"]) is expected
+    assert payload["options"]["num_predict"] == budget.text_predict
