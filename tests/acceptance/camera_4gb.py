@@ -42,6 +42,13 @@ def main():
                                       "bytes": len(photo),
                                       "seconds": round(time.monotonic() - started, 3),
                                       "physical_webcam": False}), flush=True)
+                photo = service.camera(0, preserve_text=True)
+                with Image.open(io.BytesIO(photo)) as frame:
+                    frame.load()
+                    assert max(frame.size) == service.MODEL_IMAGE_EDGE
+                    print(json.dumps({"benchmark": "camera_ocr_resolution",
+                                      "width": frame.width, "height": frame.height,
+                                      "physical_webcam": False}), flush=True)
 
 
 if __name__ == "__main__":
