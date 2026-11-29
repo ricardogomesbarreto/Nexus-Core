@@ -30,4 +30,4 @@ maps = ["pmtiles==3.8.1"]
 include = ["nexus*"]
 
 [tool.setuptools.package-data]
-nexus = ["assets/brand/*.png", "assets/ui/*.png"]
+nexus = ["assets/brand/*.png", "assets/ui/*.png", "agent/HUMANIZER_LICENSE.txt"]
