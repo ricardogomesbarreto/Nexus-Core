@@ -477,7 +477,7 @@ class LocalVision:
                     process.kill()
                     process.communicate()
 
-    def _screen_ocr(self, image: bytes, *, explicit: bool,
+    def _screen_ocr(self, image: bytes, *, explicit: bool, camera_text: bool = False,
                     is_cancelled: Callable[[], bool] | None = None) -> dict | None:
         def check_cancelled():
             if is_cancelled and is_cancelled():
@@ -487,10 +487,17 @@ class LocalVision:
         binary = shutil.which("tesseract")
         if binary:
             normalized = self._normalize_image(image, max_edge=self.MODEL_IMAGE_EDGE)
+            if camera_text:
+                from PIL import Image, ImageOps
+                with Image.open(io.BytesIO(normalized)) as photo:
+                    gray = ImageOps.autocontrast(photo.convert("L"), cutoff=1)
+                    output = io.BytesIO()
+                    gray.save(output, "PNG")
+                    normalized = output.getvalue()
             check_cancelled()
             try:
                 result = self._run_ocr(
-                    [binary, "stdin", "stdout", "-l", "por+eng", "--psm", "11"],
+                    [binary, "stdin", "stdout", "-l", "por+eng", "--psm", "6" if camera_text else "11"],
                     normalized, is_cancelled,
                 )
             except (OSError, subprocess.TimeoutExpired):
@@ -509,6 +516,11 @@ class LocalVision:
                 "os idiomas por/eng e a resolução da imagem. Nenhum modelo visual foi carregado."
             )
         return None
+
+    def describe_camera_text(self, image: bytes, *, is_cancelled=None) -> dict:
+        """Explicit photo transcription, tuned for a sheet with a block of text."""
+        return self._screen_ocr(image, explicit=True, camera_text=True,
+                                is_cancelled=is_cancelled)
 
     def describe_screen(self, image: bytes, *, question: str | None = None,
                         model: str | None = None,
