@@ -185,6 +185,11 @@ class OllamaProvider:
             payload["options"].update(budget.text_options(
                 request.context_length, request.max_output_tokens,
             ))
+            if request.writing_context and budget.mode == "eco":
+                # Only short explicit writing requests. Retain the existing
+                # threads, batch, keepalive and memory admission policy.
+                payload["options"]["num_ctx"] = min(request.context_length, 1536)
+                payload["options"]["num_predict"] = min(request.max_output_tokens or 192, 192)
 
         try:
             if on_partial is None:
