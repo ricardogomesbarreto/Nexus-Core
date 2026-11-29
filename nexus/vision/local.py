@@ -587,8 +587,12 @@ class LocalVision:
         check_cancelled()
         self._check_visual_memory(model_name)
         check_cancelled()
-        normalized = self._normalize_image(
-            image, max_edge=self.resource_budget.vision_edge)
+        # Keep more scene detail for the compact Qwen model without changing
+        # its memory admission, thread count, context or output budget.
+        edge = self.resource_budget.vision_edge
+        if model_name.startswith("qwen3.5:") and self.resource_budget.compact:
+            edge = max(edge, 640)
+        normalized = self._normalize_image(image, max_edge=edge)
         check_cancelled()
         options = self.resource_budget.vision_options()
         if model_name.startswith("moondream:"):

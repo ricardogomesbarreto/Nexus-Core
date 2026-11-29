@@ -80,6 +80,10 @@ def main():
             result = service.describe(data, model=model, question=question, is_cancelled=lambda: False)
             matched = bool(re.search(pattern, result["description"], re.I))
             diagnostic = None if matched else "reference_not_matched"
+            # Public pinned fixtures only: record the actual failed prediction.
+            if not matched:
+                print(json.dumps({"benchmark": "visual_mismatch", "case": label,
+                                  "prediction": result["description"][:400]}, ensure_ascii=False), flush=True)
         except VisionError as exc:
             matched = False
             diagnostic = str(exc)
