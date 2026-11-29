@@ -1,6 +1,7 @@
 """Real text turns in a disposable Tk, PostgreSQL and Ollama session."""
 import json
 import time
+import statistics
 from urllib.request import urlopen
 import tkinter as tk
 from pathlib import Path
@@ -38,6 +39,8 @@ def main():
                 return [m["name"] for m in json.load(response)["models"]]
 
         warm_turns = 0
+        completed_metrics = []
+        ui_ticks = []
         for i, prompt in enumerate(prompts):
             warm = "qwen3:1.7b" in loaded_models()
             warm_turns += int(warm)
@@ -72,8 +75,20 @@ def main():
             assert len(window.session.history) <= window.session.MAX_TURNS
             print(f"turn={i+1} first_visible_s={first} total_s={now-start:.3f} "
                   f"max_ui_tick_s={max_tick:.3f} cpu_s={cpu_seconds()-cpu_start:.3f} warm={warm}", flush=True)
-            assert max_tick < 2, "Desktop event loop stalled"
+            ui_ticks.append(max_tick)
+            if i not in cancelled_turns:
+                completed_metrics.append((first, now-start))
+                assert first < 30 and now-start < 90, "Text performance budget exceeded"
+            assert max_tick < 0.5, "Desktop event loop stalled"
         assert warm_turns, "The short reuse window was never exercised"
+        assert len(completed_metrics) == 8
+        print(json.dumps({"benchmark": "desktop_text", "completed": len(completed_metrics),
+                          "cancelled": len(cancelled_turns),
+                          "first_median_s": round(statistics.median(m[0] for m in completed_metrics), 3),
+                          "first_max_s": round(max(m[0] for m in completed_metrics), 3),
+                          "total_median_s": round(statistics.median(m[1] for m in completed_metrics), 3),
+                          "total_max_s": round(max(m[1] for m in completed_metrics), 3),
+                          "max_ui_tick_s": round(max(ui_ticks), 3)}, ensure_ascii=False), flush=True)
         idle_start = time.monotonic()
         while loaded_models():
             root.update()
