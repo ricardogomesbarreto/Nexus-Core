@@ -370,6 +370,41 @@ def prepare_local_models() -> bool:
     return True
 
 
+OCR_PACKAGES = ("tesseract-ocr", "tesseract-ocr-por", "tesseract-ocr-eng")
+
+
+def ocr_ready() -> bool:
+    """Verify the engine and both language packs without opening an image."""
+    if not installed("tesseract"):
+        return False
+    try:
+        report = _run(["tesseract", "--list-langs"], timeout=10, capture=True)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return {"por", "eng"}.issubset(set(report.stdout.splitlines()))
+
+
+def prepare_screen_ocr() -> bool:
+    """Offer optional OCR using official Ubuntu packages and verify the result."""
+    if ocr_ready():
+        print("OCR local Tesseract (por+eng) já instalado.")
+        return True
+    if not _ubuntu_supported() or not installed("sudo") or not installed("apt-get"):
+        print("OCR indisponível: instale Tesseract e os idiomas por/eng pelo gerenciador da distribuição.")
+        return False
+    if not confirm("Instalar reconhecimento de tela OCR local (Tesseract, português e inglês)?"):
+        print("OCR dispensado; a análise multimodal continua disponível.")
+        return False
+    try:
+        _run(["sudo", "apt-get", "install", "-y", *OCR_PACKAGES], timeout=600, progress=True)
+    except (OSError, subprocess.SubprocessError):
+        print("Instalação OCR falhou; verifique os repositórios Ubuntu.")
+        return False
+    ready = ocr_ready()
+    print("OCR local pronto." if ready else "OCR instalado parcialmente; confira tesseract --list-langs.")
+    return ready
+
+
 def prepare_neural_voice(home: Path) -> bool:
     """Optional local neural TTS; its failure cannot invalidate text chat."""
     from nexus.config.settings import settings
@@ -389,6 +424,10 @@ def prepare_neural_voice(home: Path) -> bool:
               "--no-input", "piper-tts>=1.3,<2"], timeout=600, cwd=home,
              progress=True)
         install_piper_voice(destination)
+        if not (binary.is_file() and destination.is_file() and destination.with_suffix(".onnx.json").is_file()):
+            print("Piper instalado parcialmente; revise os arquivos da voz neural.")
+            return False
+        _run([str(python), "-I", "-c", "import piper; import onnxruntime"], timeout=30, cwd=home)
         print("Voz neural masculina instalada; selecione Masculina na janela.")
         return True
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
@@ -714,6 +753,7 @@ def main(argv: list[str] | None = None) -> int:
         home = install_managed_python()
         executable = write_launcher(home)
         recovery = write_recovery_launcher(home)
+        screen_ocr = prepare_screen_ocr()
         female_voice = prepare_female_voice()
         neural_voice = prepare_neural_voice(home)
         from nexus.updates.manager import set_autoupdate
@@ -739,8 +779,11 @@ def main(argv: list[str] | None = None) -> int:
         print("Docker não detectado; recursos de sandbox exigem instalação/configuração independente.")
     print("Modelo Vosk em português encontrado. Permissões de áudio/câmera "
           "e operação física exigem teste no desktop.")
+    print("OCR de tela: " + ("pronto (por+eng)" if screen_ocr else "indisponível; visão multimodal como alternativa"))
     if neural_voice:
-        print("Voz masculina neural local pronta; voz feminina eSpeak NG disponível.")
+        print("Voz masculina neural local pronta (Piper).")
+    else:
+        print("Voz masculina em contingência eSpeak; Piper neural não está pronto.")
     if female_voice:
         print("Voz feminina RHVoice Letícia pronta para seleção na janela.")
     print("Teste físico do microfone: ~/.local/bin/nexus-core --microphone-test")
