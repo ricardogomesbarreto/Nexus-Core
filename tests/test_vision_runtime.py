@@ -251,7 +251,10 @@ def test_camera_skips_initial_exposure_frames(monkeypatch):
     service._capture = lambda args, **kwargs: commands.append(args) or image_bytes()
     assert service.camera(0).startswith(b"\x89PNG")
     assert len(commands) == 1  # One authorized still photo, no continuous preview.
-    assert commands[0][commands[0].index("-vf") + 1] == r"select=gte(n\,8)"
+    filters = commands[0][commands[0].index("-vf") + 1]
+    assert filters.startswith(r"select=gte(n\,8),scale=")
+    assert "force_original_aspect_ratio=decrease" in filters
+    assert commands[0][commands[0].index("-threads") + 1] == "1"
     assert commands[0][commands[0].index("-frames:v") + 1] == "1"
 
 
@@ -455,3 +458,48 @@ def test_visual_stream_closes_response_and_preserves_image(monkeypatch, cancel):
     assert requests[0]["stream"] is True
     assert "tools" not in requests[0]
     assert base64.b64decode(requests[0]["messages"][0]["images"][0]).startswith(bytes([137]) + b"PNG")
+
+
+@pytest.mark.parametrize("cancel,answer", [(False, "Uma cadeira."), (False, ""), (True, "")])
+def test_moondream_empty_stream_retries_once_without_changing_payload(monkeypatch, cancel, answer):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+    state = {"cancelled": False}
+
+    class EmptyStream(Transport):
+        def chat_stream(self, *, payload, timeout, on_partial, is_cancelled):
+            self.stream_payload = payload
+            state["cancelled"] = cancel
+            return {"done": True, "done_reason": "stop", "eval_count": 1,
+                    "message": {"content": ""}}
+
+    transport = EmptyStream({"done": True, "message": {"content": answer}})
+    service = LocalVision(Settings(), transport=transport)
+    if cancel:
+        with pytest.raises(VisionError, match="Análise cancelada"):
+            service.describe(image_bytes(), model="moondream:latest",
+                             is_cancelled=lambda: state["cancelled"])
+        assert not transport.calls
+    else:
+        if answer:
+            result = service.describe(image_bytes(), model="moondream:latest",
+                                      is_cancelled=lambda: False)
+            assert result["description"] == answer
+        else:
+            with pytest.raises(VisionError, match="não retornou descrição"):
+                service.describe(image_bytes(), model="moondream:latest",
+                                 is_cancelled=lambda: False)
+        assert len(transport.calls) == 1
+        assert transport.calls[0][0] == transport.stream_payload
+        assert 0 < transport.calls[0][1] <= service.settings.local_model_timeout
+
+
+def test_live_frame_validates_image_and_rejects_black():
+    service = LocalVision(Settings())
+    frame = io.BytesIO()
+    Image.new("RGB", (640, 480), "black").save(frame, "JPEG")
+    with pytest.raises(VisionError, match="praticamente preta"):
+        service.prepare_camera_frame(frame.getvalue())
+    with pytest.raises(VisionInputError):
+        service.prepare_camera_frame(b"not an image")
+    assert service.prepare_camera_frame(image_bytes()).startswith(bytes([137]) + b"PNG")
