@@ -127,6 +127,8 @@ class RevisionRejected(ValueError):
 
 
 def validate_revision(source: str, result: str) -> None:
+    if "nexusliteral" in result.lower():
+        raise RevisionRejected("protected_markers", "A revisão contém marcador reservado. O texto original foi preservado.")
     _sample, prose = revision_material(source)
     if Counter(PROTECTED.findall(prose)) != Counter(PROTECTED.findall(result)):
         raise RevisionRejected("protected_literals", "A revisão alterou elementos protegidos. O texto original foi preservado.")
