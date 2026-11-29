@@ -19,7 +19,12 @@ def inspect_voice(model_path: str | Path | None = None) -> dict:
         vosk_installed = importlib.util.find_spec("vosk") is not None
     except (ImportError, ValueError):
         vosk_installed = False
-    ready_input = bool(stt_binary and vosk_installed and model.is_dir())
+    try:
+        capture = LocalRecognizer.capture_command()
+        capture_backend = "pipewire" if Path(capture[0]).name == "pw-record" else "alsa"
+    except VoiceError:
+        capture_backend = "unavailable"
+    ready_input = bool(capture_backend != "unavailable" and vosk_installed and model.is_dir())
     player_ready = bool(shutil.which("pw-play") or shutil.which("aplay"))
     neural_ready = LocalSpeaker.neural_voice_ready()
     female_ready = LocalSpeaker.female_voice_ready()
@@ -29,6 +34,7 @@ def inspect_voice(model_path: str | Path | None = None) -> dict:
         "microphone_tested": False,
         "speaker_tested": False,
         "recognition_ready_to_try": ready_input,
+        "microphone_backend": capture_backend,
         "speech_ready_to_try": ready_output,
         "neural_masculine_ready_to_try": neural_ready and player_ready,
         "masculine_backend": ("piper" if neural_ready and player_ready else

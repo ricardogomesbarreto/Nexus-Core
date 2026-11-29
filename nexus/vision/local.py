@@ -319,12 +319,16 @@ class LocalVision:
                 "Verifique permissões, se ela está em uso e o formato V4L2."
             ) from exc
 
-    def _installed_vision_model(self, requested: str) -> str:
-        """Require a real local vision model; never infer vision from a text LLM."""
+    def _installed_vision_model(self, requested: str | None) -> str:
+        """Honor explicit choices; ECO prefers smaller installed visual models."""
+        configured = os.environ.get("NEXUS_VISION_MODEL", "").strip()
+        explicit = requested is not None or bool(configured)
+        preferred = "moondream:latest" if self.resource_budget.mode == "eco" else "gemma3:4b"
+        candidate = self.validate_model(requested if requested is not None else
+                                        (configured or preferred))
         query = getattr(self.transport, "list_models", None)
         if not callable(query):
-            # Injected test transports keep their explicit model contract.
-            return requested
+            return candidate
         try:
             installed = query()
         except OllamaTransportError as exc:
@@ -334,22 +338,32 @@ class LocalVision:
         if not isinstance(installed, list):
             raise VisionError("Não foi possível consultar os modelos do Ollama.")
         names = [name for name in installed if isinstance(name, str)]
-        explicit = os.environ.get("NEXUS_VISION_MODEL", "").strip()
-        candidate = self.validate_model(explicit) if explicit else requested
         if candidate in names:
             if not candidate.startswith(self.VISION_MODEL_PREFIXES):
                 raise VisionError(
                     f"O modelo '{candidate}' não possui capacidade visual confirmada. "
-                    "Use um modelo visual local, como gemma3:4b."
+                    "Use um modelo visual local, como moondream:latest."
                 )
             return candidate
         if not explicit:
-            for name in names:
-                if name.startswith(self.VISION_MODEL_PREFIXES):
-                    return self.validate_model(name)
+            alternatives = [name for name in names if name.startswith(self.VISION_MODEL_PREFIXES)]
+            query_size = getattr(self.transport, "model_size", None)
+            if self.resource_budget.mode == "eco" and len(alternatives) > 1 and callable(query_size):
+                measured = []
+                for name in alternatives:
+                    try:
+                        size = query_size(self.validate_model(name))
+                    except (OllamaTransportError, VisionInputError):
+                        continue
+                    if type(size) is int and size > 0:
+                        measured.append((size, name))
+                if measured:
+                    return min(measured)[1]
+            if alternatives:
+                return self.validate_model(alternatives[0])
         raise VisionError(
             f"Modelo visual '{candidate}' não está instalado no Ollama local. "
-            "Instale com: ollama pull gemma3:4b. Depois reinicie a análise. "
+            f"Instale um modelo compatível: ollama pull {preferred}. Ou ajuste a seleção. "
             "A imagem não foi enviada a outro serviço."
         )
 
@@ -469,11 +483,7 @@ class LocalVision:
         prompt = self.validate_question(question)
         if model is None and self.requests_text(prompt):
             return self._screen_ocr(image, explicit=True, is_cancelled=is_cancelled)
-        # The compact default matches the installer's smaller suggestion.
-        # An explicitly requested model or NEXUS_VISION_MODEL still wins.
-        preferred = "moondream:latest" if self.resource_budget.compact else "gemma3:4b"
-        model_name = self._installed_vision_model(self.validate_model(
-            preferred if model is None else model))
+        model_name = self._installed_vision_model(model)
         check_cancelled()
         self._check_visual_memory(model_name)
         check_cancelled()
@@ -540,6 +550,7 @@ class LocalVision:
                 "A resposta do Ollama visual local está inválida. "
                 "Verifique os logs do serviço e 'ollama ps'."
             ) from exc
+        check_cancelled()
         if not isinstance(response, dict) or response.get("done") is not True:
             raise VisionError("Resposta visual incompleta do Ollama.")
         message = response.get("message")

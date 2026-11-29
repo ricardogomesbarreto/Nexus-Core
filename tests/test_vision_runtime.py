@@ -333,3 +333,44 @@ def test_explicit_ocr_missing_does_not_invent_visual_answer(monkeypatch):
     with pytest.raises(VisionError, match="OCR local indisponível"):
         service.describe(image_bytes(), question="Leia a tela")
     assert not transport.calls
+
+
+def test_eco_prefers_moondream_on_six_gib_notebook(monkeypatch):
+    budget = ResourceBudget.detect(requested="eco", total_bytes=7 * 1024**3,
+                                   available_bytes=2500 * 1024**2, cores=4)
+    monkeypatch.setattr(ResourceBudget, "detect", lambda **kw: budget)
+    monkeypatch.delenv("NEXUS_VISION_MODEL", raising=False)
+    class Inventory:
+        def list_models(self): return ["gemma3:4b", "moondream:latest"]
+    assert LocalVision(Settings(), transport=Inventory())._installed_vision_model(None) == "moondream:latest"
+
+
+def test_explicit_vision_model_overrides_environment_and_never_falls_back(monkeypatch):
+    monkeypatch.setenv("NEXUS_VISION_MODEL", "moondream:latest")
+    class Inventory:
+        def list_models(self): return ["moondream:latest", "gemma3:4b"]
+    service = LocalVision(Settings(), transport=Inventory())
+    assert service._installed_vision_model("gemma3:4b") == "gemma3:4b"
+    with pytest.raises(VisionError, match="não está instalado"):
+        service._installed_vision_model("llava:latest")
+
+
+def test_eco_fallback_prefers_smallest_measured_visual_model(monkeypatch):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    monkeypatch.delenv("NEXUS_VISION_MODEL", raising=False)
+    class Inventory:
+        def list_models(self): return ["gemma3:4b", "llava:latest", "qwen3:1.7b"]
+        def model_size(self, name):
+            return {"gemma3:4b": 3 * 1024**3, "llava:latest": 2 * 1024**3}[name]
+    assert LocalVision(Settings(), transport=Inventory())._installed_vision_model(None) == "llava:latest"
+
+
+def test_cancelled_vision_response_is_discarded():
+    state = {"cancelled": False}
+    class TransportWithCancellation(Transport):
+        def chat(self, *, payload, timeout):
+            state["cancelled"] = True
+            return {"done": True, "message": {"content": "Não exibir"}}
+    service = LocalVision(Settings(), transport=TransportWithCancellation({}))
+    with pytest.raises(VisionError, match="Análise cancelada"):
+        service.describe(image_bytes(), is_cancelled=lambda: state["cancelled"])

@@ -184,6 +184,8 @@ def test_female_voice_package_is_installed_only_after_confirmation(monkeypatch):
 
 def test_guided_installer_offers_visual_model_without_silent_download(tmp_path, monkeypatch):
     """Text chat remains installable if a several-GB visual model is declined."""
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "balanced")
+    monkeypatch.delenv("NEXUS_VISION_MODEL", raising=False)
     from dataclasses import replace
     import nexus.config.settings as config
     import nexus.platforms.preflight as preflight
@@ -233,6 +235,8 @@ def test_four_gib_installer_offers_smaller_vision_model_with_consent(tmp_path, m
 
 
 def test_guided_installer_downloads_vision_model_only_after_consent(tmp_path, monkeypatch):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "balanced")
+    monkeypatch.delenv("NEXUS_VISION_MODEL", raising=False)
     import nexus.config.settings as config
     import nexus.platforms.preflight as preflight
 
