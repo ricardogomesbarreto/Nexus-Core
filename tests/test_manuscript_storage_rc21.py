@@ -75,7 +75,7 @@ def test_conservative_revision_preserves_user_example_without_model():
     from nexus.agent.writing import conservative_revision
     source = "É importante destacar que o curso possui 80 horas de duração."
     result = preview_section("revisar", source + "\n")
-    assert result["text"] == "O curso possui 80 horas de duração."
+    assert result["text"] == "O curso possui 80 horas."
     assert result["model"] == "local-rule"
     assert not result["partial"] and not result["saved"]
     assert conservative_revision("O curso tem 80 horas.") is None
@@ -108,3 +108,19 @@ def test_number_sentence_punctuation_is_not_part_of_literal():
     validate_revision("São 80.", "São 80!")
     with pytest.raises(ValueError):
         validate_revision("São 80.", "São 81.")
+
+
+@pytest.mark.parametrize("source, expected", [
+    ("O curso possui 80 horas de duração e tem como objetivo desenvolver conhecimentos práticos sobre redes de computadores.",
+     "O curso possui 80 horas e busca desenvolver conhecimentos práticos sobre redes de computadores."),
+    ("O curso possui 80 horas de duração, distribuídas em 20 aulas, com investimento de R$ 120,50.",
+     "O curso possui 80 horas, distribuídas em 20 aulas, com investimento de R$ 120,50."),
+    ('A expressão "tem como objetivo desenvolver" permanece literal. O curso possui 80 horas de duração.',
+     'A expressão "tem como objetivo desenvolver" permanece literal. O curso possui 80 horas.'),
+])
+def test_conservative_revision_does_not_modify_protected_spans(source, expected):
+    from nexus.agent.writing import conservative_revision, validate_revision, writing_request
+    assert conservative_revision(source) == expected
+    validate_revision(source, expected)
+    import json
+    assert json.loads(writing_request("revisar", source).prompt)["texto"] == source
