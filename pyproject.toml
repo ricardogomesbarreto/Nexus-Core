@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nexus-core"
-version = "0.9.21rc19"
+version = "0.9.21rc20"
 description = "Assistente pessoal local para Linux, com execução controlada"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -30,4 +30,4 @@ maps = ["pmtiles==3.8.1"]
 include = ["nexus*"]
 
 [tool.setuptools.package-data]
-nexus = ["assets/brand/*.png", "assets/ui/*.png"]
+nexus = ["assets/brand/*.png", "assets/ui/*.png", "agent/HUMANIZER_LICENSE.txt"]

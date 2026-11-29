@@ -18,6 +18,8 @@ ollama pull qwen3:1.7b
 timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py
 # Same runner, same model, alternating paired policy trials.
 timeout 6m python3 tests/acceptance/paired_text_4gb.py
+# Real Humanizer revision and article outline before vision.
+timeout 4m python3 tests/acceptance/writing_4gb.py
 # After text-model unload, validate real offline OCR in the same memory budget.
 timeout 2m python3 tests/acceptance/ocr_4gb.py
 # Capture pipeline uses a real FFmpeg synthetic source, never a physical device.

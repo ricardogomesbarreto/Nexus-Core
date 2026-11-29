@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
+from nexus.agent.writing import CONVERSATION_STYLE, writing_intent, writing_request, validate_revision
 from nexus.models.contracts import ModelError, ModelProviderResourceError, ModelProviderTimeoutError, ModelProviderUnavailableError, ModelRequest, ModelResponse
 from nexus.security import PermissionDecision
 from nexus.tools import ContractViolation, ToolExecutor, ToolRegistry, ToolResult
@@ -359,6 +360,37 @@ class AgentPlanner:
         self.executor = executor
 
     def plan(self, prompt: str, *, on_partial=None, is_cancelled=None) -> AgentProposal:
+        writing = writing_intent(_current_message(prompt))
+        if writing is not None:
+            kind, material = writing
+            try:
+                request = writing_request(kind, material)
+            except ValueError as exc:
+                return AgentProposal(type="message", content=str(exc))
+            # Writing is text-only; never interpret model output as an action.
+            if is_cancelled is not None and is_cancelled():
+                raise ProposalError("Solicitação cancelada.")
+            stream = getattr(self.model_router, "generate_stream", None)
+            response = (stream(request, on_partial=lambda _text: None,
+                               is_cancelled=is_cancelled or (lambda: False))
+                        if callable(stream) else self.model_router.generate(request))
+            if is_cancelled is not None and is_cancelled():
+                raise ProposalError("Solicitação cancelada.")
+            if not isinstance(response, ModelResponse) or not response.done:
+                raise ProposalError("Resposta de escrita incompleta.")
+            answer = response.content.strip()
+            if not answer or len(answer) > 4000:
+                raise ProposalError("Resposta de escrita inválida.")
+            if kind == "revisar":
+                if response.truncated:
+                    return AgentProposal(type="message", content="Revisão incompleta; divida o trecho. Original:\\n" + material)
+                try:
+                    validate_revision(material, answer)
+                except ValueError as exc:
+                    return AgentProposal(type="message", content=str(exc) + "\\n" + material)
+            elif response.truncated:
+                answer += "\\n\\n[Rascunho parcial: limite do modelo atingido. Continue por seção.]"
+            return AgentProposal(type="message", content=answer)
         application = _simple_app_request(prompt)
         if application == "browser" and self.registry.exists("open_default_browser"):
             return AgentProposal(type="tool_call", tool_name="open_default_browser",
@@ -385,6 +417,7 @@ class AgentPlanner:
                     "com clareza e naturalidade. Use o histórico só como contexto. "
                     "Nunca execute ações nem presuma autorização, acesso à tela, arquivos "
                     "ou fatos atuais. Reconheça limites e peça detalhes quando necessário."
+                    + CONVERSATION_STYLE
                 ),
                 context_length=2048, think=False, max_output_tokens=192,
                 timeout_seconds=45, concise_if_compact=True,
@@ -436,7 +469,8 @@ class AgentPlanner:
                 "Criação gráfica local produz apenas cartaz com texto; "
                 "não prometa fotografias geradas por IA. Edição de foto "
                 "suporta somente as operações descritas nos contratos. "
-                "Se faltar caminho de destino explícito, peça-o antes de agir. " +
+                "Se faltar caminho de destino explícito, peça-o antes de agir. "
+                + CONVERSATION_STYLE + " " +
                 ("Esta mensagem é uma pergunta ou conversa. Responda diretamente "
                  "com JSON de tipo message; não consulte ferramentas. "
                  if conversational else "Ferramentas disponíveis: "

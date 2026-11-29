@@ -187,6 +187,7 @@ class ModelResponse:
     done: bool
     prompt_tokens: int
     output_tokens: int
+    truncated: bool = False
 
     def __post_init__(self) -> None:
         _validate_non_blank_text(
@@ -209,6 +210,7 @@ class ModelResponse:
             self.prompt_tokens,
         )
 
+        _validate_boolean("truncated", self.truncated)
         _validate_non_negative_integer(
             "output_tokens",
             self.output_tokens,
