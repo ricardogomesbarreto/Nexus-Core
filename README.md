@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc12; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc12-722F37">
+  <img alt="Código v0.9.21rc13; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc13-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## v0.9.21-rc.13 — diagnóstico de hardware e preparação operacional
+
+Diagnóstico passivo: `python -m nexus.platforms.hardware`. Exibe RAM efetiva/disponível, CPUs lógicas, arquitetura, espaço livre no volume pessoal, perfil e alertas. O instalador informa o diagnóstico antes de instalar pacotes. Recomendações de engenharia: mínimo ECO 4 GB RAM/2 núcleos/15 GiB livres em SSD; recomendado 8 GB/4 núcleos e 8 threads/30 GiB livres; ideal 16 GB/8 núcleos/60 GiB livres. Ubuntu 24.04 LTS é a referência de CI; Python 3.12+. GPU opcional. A RC12 passou em 1.933 testes, pico de 3,36 GB e zero OOM, sem homologação física integral. [Notas e requisitos](docs/RELEASE_NOTES_v0.9.21rc13.md).
 
 ## v0.9.21-rc.12 — cancelamento da análise multimodal
 
