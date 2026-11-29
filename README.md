@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc9; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc9-722F37">
+  <img alt="Código v0.9.21rc10; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc10-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## v0.9.21-rc.10 — cancelamento e recuperação da voz
+
+A RC10 verifica o cancelamento cooperativo durante síntese e reprodução, limita o encerramento do subprocesso e valida a retomada da voz. Mantém Piper/Faber, RHVoice e eSpeak. A RC9 passou em 1.924 testes e 20 turnos, pico de 3,33 GB, mediana de primeiro texto 3,841 s e síntese Piper mediana de 0,550 s. [Notas da RC10](docs/RELEASE_NOTES_v0.9.21rc10.md). CI e aceite físico pendentes.
 
 ## v0.9.21-rc.9 — estabilidade prolongada e síntese neural
 
