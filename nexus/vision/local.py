@@ -535,6 +535,7 @@ def vision_dependencies() -> dict:
             "wayland_portal_client": find_spec("dbus_next") is not None,
             "x11_import": bool(shutil.which("import")),
             "camera_ffmpeg": bool(shutil.which("ffmpeg")),
+            "screen_ocr_tesseract": bool(shutil.which("tesseract")),
         },
-        "notice": "O diagnóstico não captura imagens nem valida hardware real.",
+        "notice": "O diagnóstico não captura imagens nem valida hardware real. OCR requer idiomas por e eng.",
     }
