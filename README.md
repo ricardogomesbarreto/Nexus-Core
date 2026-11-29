@@ -39,7 +39,7 @@ Os processadores são exemplos por núcleos físicos e threads, não equipamento
 
 ## v0.9.21-rc.21 — manuscritos, visão e armazenamento
 
-OCR de webcam preserva até 1536 pixels; descrições truncadas são sinalizadas. Área local de manuscritos (`python -m nexus.agent.manuscript`) cria projetos, gera prévia Humanizer, guarda seções e referências fornecidas pelo autor e exporta Markdown sem sobrescrever. WordCraft opcional converte o resultado por ação autorizada; PdfCraft permanece disponível para extração explícita de texto. Diagnóstico `python -m nexus.platforms.storage` é somente leitura e protege current/previous, sem excluir versões. [Notas e comandos](docs/RELEASE_NOTES_v0.9.21rc21.md). Normalização bibliográfica, limpeza efetiva, redução de dependências e metas de latência ainda pendentes. CI e gate #128 pendentes.
+OCR de webcam preserva até 1536 pixels; descrições truncadas são sinalizadas. Área local de manuscritos (`python -m nexus.agent.manuscript`) cria projetos, gera prévia Humanizer, guarda seções e referências fornecidas pelo autor e exporta Markdown sem sobrescrever. Conversão opcional de documentos por ação autorizada; extração explícita de texto PDF disponível. Diagnóstico `python -m nexus.platforms.storage` é somente leitura e protege current/previous, sem excluir versões. [Notas e comandos](docs/RELEASE_NOTES_v0.9.21rc21.md). Normalização bibliográfica, limpeza efetiva, redução de dependências e metas de latência ainda pendentes. CI e gate #128 pendentes.
 
 ## v0.9.21-rc.20 — escrita natural e Humanizer
 
