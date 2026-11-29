@@ -302,8 +302,11 @@ class LocalVision:
             image = self._capture([
                 binary, "-hide_banner", "-loglevel", "error", "-nostdin",
                 "-f", "video4linux2", "-i", f"/dev/video{index}",
-                "-vf", r"select=gte(n\,8)",
-                "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "pipe:1",
+                "-filter_threads", "1",
+                "-vf", (r"select=gte(n\,8)," +
+                        f"scale={self.resource_budget.vision_edge}:{self.resource_budget.vision_edge}:"
+                        "force_original_aspect_ratio=decrease:force_divisible_by=2"),
+                "-frames:v", "1", "-threads", "1", "-f", "image2pipe", "-vcodec", "png", "pipe:1",
             ], max_edge=self.resource_budget.vision_edge)
             if self._camera_frame_is_dark(image):
                 raise VisionError(
@@ -319,6 +322,16 @@ class LocalVision:
                 f"A câmera {index} não conseguiu capturar uma foto. "
                 "Verifique permissões, se ela está em uso e o formato V4L2."
             ) from exc
+
+    def prepare_camera_frame(self, image: bytes) -> bytes:
+        """Validate an authorized live JPEG before allowing visual inference."""
+        normalized = self._normalize_image(image, max_edge=self.resource_budget.vision_edge)
+        if self._camera_frame_is_dark(normalized):
+            raise VisionError(
+                "A câmera retornou uma imagem praticamente preta. "
+                "Verifique a iluminação e a tampa de privacidade antes de tentar novamente."
+            )
+        return normalized
 
     def _installed_vision_model(self, requested: str | None) -> str:
         """Honor explicit choices; ECO prefers smaller installed visual models."""
@@ -548,6 +561,7 @@ class LocalVision:
         check_cancelled()
         try:
             stream = getattr(self.transport, "chat_stream", None)
+            deadline = monotonic() + self.settings.local_model_timeout
             if is_cancelled is not None and callable(stream):
                 # Consume bounded NDJSON without publishing partial image descriptions.
                 # Closing the response interrupts the client between received frames.
@@ -555,6 +569,21 @@ class LocalVision:
                     payload=payload, timeout=self.settings.local_model_timeout,
                     on_partial=lambda _text: None, is_cancelled=is_cancelled,
                 )
+                # Moondream can return a terminal empty streamed response.
+                # A single nonstreaming retry preserves the original image,
+                # question and model, and shares the original time budget.
+                if (model_name.startswith("moondream:")
+                        and isinstance(response, dict) and response.get("done") is True
+                        and isinstance(response.get("message"), dict)
+                        and isinstance(response["message"].get("content"), str)
+                        and not response["message"]["content"].strip()):
+                    check_cancelled()
+                    self._check_visual_memory(model_name)
+                    check_cancelled()
+                    remaining = deadline - monotonic()
+                    if remaining <= 0:
+                        raise OllamaTimeoutError("tempo limite visual")
+                    response = self.transport.chat(payload=payload, timeout=remaining)
             else:
                 response = self.transport.chat(
                     payload=payload, timeout=self.settings.local_model_timeout
