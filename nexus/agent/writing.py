@@ -92,13 +92,22 @@ def writing_request(kind: str, material: str) -> ModelRequest:
         prompt = json.dumps({"tema_e_contexto": material}, ensure_ascii=False)
     return ModelRequest(prompt=prompt, system_prompt=system, temperature=0.0,
                         context_length=2048, think=False, max_output_tokens=320,
+                        writing_context=True,
                         timeout_seconds=90, concise_if_compact=False)
+
+
+class RevisionRejected(ValueError):
+    """Safe diagnostic: never include rejected content or protected values."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
 
 
 def validate_revision(source: str, result: str) -> None:
     _sample, prose = revision_material(source)
     if Counter(PROTECTED.findall(prose)) != Counter(PROTECTED.findall(result)):
-        raise ValueError("A revisão alterou elementos protegidos. O texto original foi preservado.")
+        raise RevisionRejected("protected_literals", "A revisão alterou elementos protegidos. O texto original foi preservado.")
 
 
 def conservative_revision(material: str) -> str | None:
