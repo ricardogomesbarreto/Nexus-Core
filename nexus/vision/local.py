@@ -61,7 +61,7 @@ class LocalVision:
                       "ou elementos visíveis com precisão e responda em português brasileiro. "
                       "Se estiver ilegível ou incerto, informe a limitação; não invente.")
     VISION_MODEL_PREFIXES = ("gemma3:", "llava:", "llama3.2-vision:",
-                             "qwen2.5vl:", "qwen3-vl:", "moondream:", "minicpm-v:")
+                             "qwen2.5vl:", "qwen3-vl:", "moondream:", "minicpm-v:", "qwen3.5:")
     MODEL_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,127}$")
     MAX_CAMERA_INDEX = 255
 
@@ -552,6 +552,9 @@ class LocalVision:
                 # The small VQA model handles short, direct questions better
                 # than multi-instruction prompts. Preserve custom questions.
                 prompt = "Describe this image in Portuguese."
+        if model_name.startswith("qwen3.5:"):
+            options["num_ctx"] = 2048
+            options["temperature"] = 0.0
         payload = {
             "model": model_name,
             "messages": [{
@@ -562,6 +565,8 @@ class LocalVision:
             "options": options,
             "keep_alive": self.resource_budget.keep_alive,
         }
+        if model_name.startswith("qwen3.5:"):
+            payload["think"] = False
         check_cancelled()
         try:
             stream = getattr(self.transport, "chat_stream", None)
@@ -581,9 +586,9 @@ class LocalVision:
                 }
                 response = generate(payload=native, timeout=self.settings.local_model_timeout,
                                     on_partial=lambda _text: None, is_cancelled=cancelled)
-            elif is_cancelled is not None and callable(stream):
+            elif callable(stream) and (is_cancelled is not None or model_name.startswith("qwen3.5:")):
                 response = stream(payload=payload, timeout=self.settings.local_model_timeout,
-                                  on_partial=lambda _text: None, is_cancelled=is_cancelled)
+                                  on_partial=lambda _text: None, is_cancelled=cancelled)
             else:
                 response = self.transport.chat(payload=payload, timeout=self.settings.local_model_timeout)
 
