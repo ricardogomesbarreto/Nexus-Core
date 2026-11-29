@@ -169,6 +169,8 @@ def test_eco_prevents_text_model_load_during_critical_pressure(monkeypatch):
 
 
 def test_multimodal_eco_reduces_pixels_without_persisting_frames(monkeypatch):
+    monkeypatch.delenv("NEXUS_VISION_MODEL", raising=False)
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 2500))
     eco = ResourceBudget.detect(
         requested="eco", total_bytes=6 * GIB,
         available_bytes=700 * MIB, cores=8,
@@ -192,7 +194,8 @@ def test_multimodal_eco_reduces_pixels_without_persisting_frames(monkeypatch):
     assert payload["keep_alive"] == "0s"
     assert payload["options"]["num_thread"] == 2
     assert payload["options"]["num_predict"] == 144
-    assert payload["options"]["num_ctx"] == 1024
+    assert payload["model"] == "moondream:latest"
+    assert payload["options"]["num_ctx"] == 2048
 
 
 def test_speech_budget_keeps_full_text_for_chat():
