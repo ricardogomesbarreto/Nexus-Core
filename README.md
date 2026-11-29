@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc7; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc7-722F37">
+  <img alt="Código v0.9.21rc8; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc8-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## v0.9.21-rc.8 — testes de desempenho reproduzíveis
+
+O ensaio de 4 GB compartilhados (sem swap, duas CPUs) inclui dez turnos reais, resumo JSON de latência, limites de regressão e OCR por+eng real em imagem sintética após descarregar o modelo textual. A RC6 registrou média de 3,99 s até o primeiro texto e 10,14 s por resposta completa, pico de 3,31 GB e zero OOM. A RC8 acrescenta cinco repetições OCR em cada resolução e verificação integrada sem Ollama. [Notas e metodologia](docs/RELEASE_NOTES_v0.9.21rc8.md). CI da RC8 e aceite físico pendentes.
 
 ## v0.9.21-rc.7 — recursos multimodais e áudio
 
