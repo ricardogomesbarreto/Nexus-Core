@@ -2,7 +2,6 @@
 import io
 import hashlib
 import os
-from dataclasses import replace
 import json
 import re
 import time
@@ -12,7 +11,6 @@ from PIL import Image, ImageDraw, ImageFont
 
 from nexus.config.settings import Settings
 from nexus.vision.local import LocalVision, VisionError
-from nexus.models.ollama_transport import OllamaTransport
 
 
 def loaded_models():
@@ -57,21 +55,9 @@ def wait_unload():
 def main():
     assert not loaded_models(), "Text model must unload before vision trial"
     model = os.environ.get("NEXUS_EXPERIMENTAL_VISION", "moondream:latest")
-    if model == "qwen3.5:0.8b":
-        # Experiment only: no change to production model allowlist or defaults.
-        class ExperimentalTransport(OllamaTransport):
-            def chat_stream(self, *, payload, **kwargs):
-                return super().chat_stream(payload={**payload, "think": False}, **kwargs)
-
-        class ExperimentalVision(LocalVision):
-            VISION_MODEL_PREFIXES = LocalVision.VISION_MODEL_PREFIXES + ("qwen3.5:",)
-
-        service = ExperimentalVision(Settings(), transport=ExperimentalTransport())
-        service.resource_budget = replace(service.resource_budget, vision_context=2048)
-    elif model == "moondream:latest":
-        service = LocalVision(Settings())
-    else:
-        raise ValueError("Unsupported experimental model")
+    if model not in ("qwen3.5:0.8b", "moondream:latest"):
+        raise ValueError("Unsupported acceptance model")
+    service = LocalVision(Settings())
     cases = []
     for color, pattern in (("red", r"\b(red|vermelh[oa])\b"),
                            ("blue", r"\b(blue|azul)\b")):
