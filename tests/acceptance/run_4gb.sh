@@ -18,6 +18,11 @@ timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py
 timeout 2m python3 tests/acceptance/ocr_4gb.py
 # Actual neural synthesis, with a WAV validation player instead of physical audio.
 timeout 4m python3 tests/acceptance/piper_4gb.py
+# Decode a synthetic Portuguese fixture using actual Vosk; no microphone access.
+timeout 4m python3 tests/acceptance/vosk_4gb.py
+# Exercise real visual inference only after all prior stages release their models.
+timeout 8m ollama pull moondream:latest
+timeout 5m python3 tests/acceptance/multimodal_4gb.py
 cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat
 test "$(awk '$1=="oom_kill"{print $2}' /sys/fs/cgroup/memory.events)" = 0
 test "$(awk '$1=="oom"{print $2}' /sys/fs/cgroup/memory.events)" = 0
