@@ -40,7 +40,7 @@ class OllamaInvalidJSONError(OllamaTransportError):
 
 
 class OllamaCancelledError(OllamaTransportError):
-    """A text response was interrupted before completion."""
+    """A streamed response was interrupted before completion."""
 
 
 class OllamaTransport:
@@ -145,6 +145,10 @@ class OllamaTransport:
                     if now > deadline:
                         raise OllamaTimeoutError("timeout ao acessar o Ollama")
                     line = response.readline(self.MAX_STREAM_LINE_BYTES + 1)
+                    if is_cancelled():
+                        raise OllamaCancelledError("Solicitação cancelada.")
+                    if monotonic() > deadline:
+                        raise OllamaTimeoutError("timeout ao acessar o Ollama")
                     if not line:
                         raise OllamaInvalidJSONError("Fluxo do Ollama terminou sem conclusão")
                     total_bytes += len(line)
