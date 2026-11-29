@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc6; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc6-722F37">
+  <img alt="Código v0.9.21rc7; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc7-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## v0.9.21-rc.7 — recursos multimodais e áudio
+
+Perfil ECO prioriza Moondream em toda a faixa de RAM, com escolha por tamanho quando o preferencial estiver ausente e houver alternativas medidas. O instalador segue o mesmo padrão. A seleção explícita é respeitada, sem substituição silenciosa; a proteção de memória permanece. Resultados visuais tardios após cancelamento são descartados. O diagnóstico de microfone reconhece PipeWire e ALSA sem abrir dispositivos. [Notas da RC7](docs/RELEASE_NOTES_v0.9.21rc7.md). Aceite físico pendente.
 
 ## v0.9.21-rc.6 — transcrição local e diagnóstico de voz
 
