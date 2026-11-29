@@ -54,16 +54,19 @@ def execute_vision(args, vision_factory=LocalVision) -> int:
     try:
         service = vision_factory(settings)
         if args.vision_image is not None:
-            payload = service.image_from_file(args.vision_image)
+            if isinstance(service, LocalVision) and args.vision_model is None and service.requests_text(args.vision_question):
+                payload = service.image_from_file(args.vision_image, preserve_text=True)
+            else:
+                payload = service.image_from_file(args.vision_image)
         elif args.vision_screen:
             payload = service.screen()
         elif args.vision_camera is not None:
             payload = service.camera(args.vision_camera)
         else:
             raise VisionInputError("Selecione uma fonte de imagem.")
-        answer = service.describe(
-            payload, question=args.vision_question, model=args.vision_model
-        )
+        describe = (service.describe_screen if args.vision_screen and isinstance(service, LocalVision)
+                    else service.describe)
+        answer = describe(payload, question=args.vision_question, model=args.vision_model)
         print(json.dumps(answer, ensure_ascii=False))
         return 0
     except (VisionError, ValueError) as exc:
