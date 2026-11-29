@@ -55,3 +55,16 @@ def test_storage_protects_current_previous_and_reports_candidates(tmp_path):
     report = version_inventory(tmp_path, measure=lambda _: 100)
     assert report["candidate_bytes"] == 0 and report["blockers"]
     assert len(list(versions.iterdir())) == 4
+
+
+def test_manuscript_preview_never_saves_and_flags_partial(tmp_path):
+    from nexus.agent.manuscript import preview_section
+    from nexus.models.contracts import ModelResponse
+    class Provider:
+        def generate(self, request):
+            assert not request.json_mode
+            return ModelResponse("Uma seção.", "test", True, 20, 10, truncated=True)
+    result = preview_section("artigo", "Redes de computadores", Provider())
+    assert result == {"text": "Uma seção.", "partial": True, "saved": False, "model": "test"}
+    with pytest.raises(ValueError, match="incompleta"):
+        preview_section("revisar", "Um curso.", Provider())
