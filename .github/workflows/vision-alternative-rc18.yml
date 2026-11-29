@@ -1,0 +1,19 @@
+name: Experimental vision alternative RC18
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qwen-vision:
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'release/0.9.21rc18'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Qwen3.5 0.8B experimental acceptance
+        run: |
+          docker build -f tests/acceptance/Dockerfile.vision-alternative -t nexus-vision-alt .
+          docker run --rm --memory=4000000000 --memory-swap=4000000000 --cpus=2 nexus-vision-alt
