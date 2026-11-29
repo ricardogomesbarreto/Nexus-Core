@@ -10,7 +10,7 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc17; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc17-722F37">
+  <img alt="Código v0.9.21rc18; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc18-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
@@ -36,6 +36,10 @@
 Fontes dos exemplos: [AMD Ryzen 3 3200U](https://www.amd.com/en/support/downloads/drivers.html/processors/ryzen/ryzen-3000-series/amd-ryzen-3-3200u.html), [AMD Ryzen 5000 Mobile](https://www.amd.com/en/newsroom/press-releases/2021-1-12-amd-announces-world-s-best-mobile-processors-in-c.html), [Intel i3-7100U](https://www.intel.com/content/www/us/en/products/sku/95442/intel-core-i37100u-processor-3m-cache-2-40-ghz/specifications.html), [Intel i5-1135G7](https://www.intel.com/content/www/us/en/products/sku/208658/intel-core-i51135g7-processor-8m-cache-up-to-4-20-ghz/specifications.html), [Intel i7-11800H](https://www.intel.com/content/www/us/en/products/sku/213803/intel-core-i711800h-processor-24m-cache-up-to-4-60-ghz/specifications.html).
 
 Os processadores são exemplos por núcleos físicos e threads, não equipamentos individualmente homologados. CPU, RAM efetiva, largura de banda, drivers e temperatura influenciam a inferência. A CI limita duas CPUs lógicas, 4.000.000.000 bytes compartilhados e zero swap; isso não equivale a um desktop físico com 4 GB. SSD e SWAP são sugestões; não substituem RAM. GPU não é requisito. O instalador automático tem como alvo Ubuntu reconhecido com Python 3.12+; outras distribuições permanecem em diagnóstico. Modelos maiores e inferência multimodal simultânea não estão homologados. Diagnóstico passivo: `python -m nexus.platforms.hardware`.
+
+## v0.9.21-rc.18 — recuperação visual e fotografias reais
+
+Moondream utiliza geração nativa primeiro; em resposta vazia, uma tentativa adicional após recuperar memória (até 8 s, dentro do prazo original). A RC16 aprovou captura FFmpeg sintética e Vosk, mas a segunda inferência falhou por falta de RAM. A suíte passa a testar cinco imagens (duas cores e três fotografias públicas com SHA256), mais OCR, e registra memória/OOM mesmo em falha. Qwen3.5 0.8B é avaliado em CI experimental separada com runtime oficial fixado, sem mudar o modelo de produção. [Notas e protocolo de homologação física](docs/RELEASE_NOTES_v0.9.21rc18.md). Meta 4/8/16 GB preservada; CI e gate #128 pendentes.
 
 ## v0.9.21-rc.17 — compatibilidade visual nativa
 
