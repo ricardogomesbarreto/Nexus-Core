@@ -79,6 +79,42 @@ class LocalSpeaker(_StoppableProcess):
         return bool(shutil.which("RHVoice-test") and
                     Path("/usr/share/RHVoice/voices/Leticia-F123").is_dir())
 
+    @staticmethod
+    def _terminate_and_reap(process) -> None:
+        """Bound cleanup of this process only, not a newer speech request."""
+        if process.poll() is None:
+            try:
+                process.terminate()
+            except ProcessLookupError:
+                pass
+        try:
+            process.communicate(timeout=1)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+
+    @classmethod
+    def _communicate_speech(cls, process, payload, cancelled) -> bool:
+        """Poll cooperative cancellation without resending stdin after timeout."""
+        deadline = monotonic() + 60
+        pending = payload
+        while True:
+            if cancelled is not None and cancelled():
+                cls._terminate_and_reap(process)
+                return False
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                cls._terminate_and_reap(process)
+                raise VoiceError("A síntese ou reprodução de voz excedeu o tempo limite.")
+            try:
+                process.communicate(input=pending, timeout=min(0.2, remaining))
+            except subprocess.TimeoutExpired:
+                pending = None
+                continue
+            if cancelled is not None and cancelled():
+                return False
+            return True
+
     def _speak_natural(
         self, text: str, cancelled: Callable[[], bool] | None, *, voice: str,
     ) -> None:
@@ -122,16 +158,7 @@ class LocalSpeaker(_StoppableProcess):
                     raise VoiceError("Não foi possível iniciar a síntese ou reprodução local.") from exc
                 self._set_process(process)
                 try:
-                    if cancelled is not None and cancelled():
-                        self.stop()
-                    try:
-                        process.communicate(input=payload if process.poll() is None else None,
-                                            timeout=60)
-                    except subprocess.TimeoutExpired as exc:
-                        process.kill()
-                        process.communicate()
-                        raise VoiceError("A voz neural excedeu o tempo limite.") from exc
-                    if cancelled is not None and cancelled():
+                    if not self._communicate_speech(process, payload, cancelled):
                         return
                     if process.returncode != 0:
                         raise VoiceError("A síntese ou reprodução neural falhou.")
@@ -173,22 +200,8 @@ class LocalSpeaker(_StoppableProcess):
             raise VoiceError("Não foi possível iniciar a síntese de voz.") from exc
         self._set_process(process)
         try:
-            # A stop can arrive while Popen is starting, before stop() sees
-            # the process. Recheck after registration and never send the text.
-            if cancelled is not None and cancelled():
-                self.stop()
-                try:
-                    process.communicate(timeout=5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.communicate()
+            if not self._communicate_speech(process, self._spoken_text(text), cancelled):
                 return
-            try:
-                process.communicate(input=self._spoken_text(text), timeout=60)
-            except subprocess.TimeoutExpired as exc:
-                process.kill()
-                process.communicate()
-                raise VoiceError("A síntese de voz excedeu o tempo limite.") from exc
             if process.returncode != 0:
                 raise VoiceError("Não foi possível reproduzir o áudio local.")
         finally:

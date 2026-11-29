@@ -14,7 +14,7 @@ from nexus.voice.local import LocalSpeaker
 from scripts.local_models import install_piper_voice
 
 
-PLAYER = """import json, os, sys, wave
+PLAYER = """import json, os, sys, time, wave
 from array import array
 from pathlib import Path
 
@@ -28,6 +28,8 @@ with wave.open(sys.argv[-1], "rb") as audio:
     Path(os.environ["NEXUS_TEST_AUDIO_REPORT"]).write_text(json.dumps({
         "duration_s": frames / rate, "sample_rate": rate, "frames": frames
     }))
+    if os.environ.get("NEXUS_TEST_HOLD_PLAYBACK") == "1":
+        time.sleep(30)
 """
 
 
@@ -84,6 +86,28 @@ def main():
             report.unlink(missing_ok=True)
             speaker.speak("Não sintetizar esta frase.", "Masculina", cancelled=lambda: True)
             assert not report.exists(), "Cancelled speech was processed"
+            # A real neural synthesis precedes a deliberately blocked test player.
+            # The callback must terminate and reap that subprocess promptly.
+            detected = []
+            def cancel_on_playback():
+                if not report.exists():
+                    return False
+                if not detected:
+                    detected.append(time.monotonic())
+                return True
+            with patch.dict(os.environ, {"NEXUS_TEST_HOLD_PLAYBACK": "1"}):
+                speaker.speak("Teste de cancelamento durante a reprodução.", "Masculina",
+                              cancelled=cancel_on_playback)
+            assert detected, "Playback phase was not reached"
+            latency = time.monotonic() - detected[0]
+            assert latency < 3, "Playback cancellation did not finish promptly"
+            assert speaker._process is None
+            report.unlink(missing_ok=True)
+            speaker.speak("A voz foi retomada normalmente.", "Masculina")
+            assert report.exists(), "Speech did not recover after cancellation"
+            print(json.dumps({"benchmark": "piper_cancel_recovery",
+                              "cancel_cleanup_s": round(latency, 3),
+                              "recovered": True, "physical_playback": False}), flush=True)
     print(json.dumps({"benchmark": "piper_summary", "runs": len(times),
                       "median_wall_s": round(statistics.median(times), 3),
                       "max_wall_s": round(max(times), 3),

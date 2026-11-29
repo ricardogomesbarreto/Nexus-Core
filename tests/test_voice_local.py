@@ -418,3 +418,59 @@ def test_real_female_and_male_variants_produce_distinct_audio():
         capture_output=True, timeout=10, check=True,
     )
     assert female.stdout != male.stdout
+
+
+def test_voice_cooperative_cancel_reaps_real_child():
+    import time
+    process = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"],
+        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, text=True,
+    )
+    started = time.monotonic()
+    try:
+        assert LocalSpeaker._communicate_speech(
+            process, "texto", lambda: time.monotonic() - started >= 0.25
+        ) is False
+        assert process.poll() is not None
+        assert time.monotonic() - started < 3
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate()
+
+
+def test_voice_poll_does_not_resend_text_after_timeout():
+    class Process(FakeProcess):
+        def __init__(self):
+            super().__init__([])
+            self.inputs = []
+        def communicate(self, input=None, timeout=None):
+            self.inputs.append(input)
+            if len(self.inputs) == 1:
+                raise subprocess.TimeoutExpired("piper", timeout)
+            return b"", b""
+
+    process = Process()
+    assert LocalSpeaker._communicate_speech(process, "Olá", lambda: False)
+    assert process.inputs == ["Olá", None]
+
+
+def test_voice_cancel_terminates_and_escalates_only_own_process():
+    class Process(FakeProcess):
+        def __init__(self):
+            super().__init__([])
+            self.returncode = None
+            self.killed = False
+        def communicate(self, input=None, timeout=None):
+            if not self.killed:
+                raise subprocess.TimeoutExpired("voice", timeout)
+            self.returncode = -9
+            return b"", b""
+        def kill(self):
+            self.killed = True
+
+    process = Process()
+    assert LocalSpeaker._communicate_speech(process, "Não enviar", lambda: True) is False
+    assert process.terminated and process.killed
+    assert process.poll() == -9
