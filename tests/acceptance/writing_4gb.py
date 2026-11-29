@@ -1,7 +1,7 @@
 """Smoke test real local drafting and revision without tools or file mutations."""
 import json
 import time
-from nexus.agent.writing import writing_request, validate_revision, RevisionRejected
+from nexus.agent.writing import writing_request, restore_revision, RevisionRejected
 from nexus.models.ollama_provider import OllamaProvider
 from nexus.models.ollama_transport import OllamaTransport
 from nexus.models.resource_budget import ResourceBudget
@@ -20,12 +20,12 @@ def main():
         if kind == "revisar":
             assert not result.truncated
             try:
-                validate_revision(source, result.content)
+                revised = restore_revision(source, result.content)
             except RevisionRejected as exc:
                 print(json.dumps({"benchmark": "writing_rejected", "reason": exc.code,
                                   "output_tokens": result.output_tokens}), flush=True)
                 raise
-            assert "curso" in result.content.lower() and "horas" in result.content.lower()
+            assert "curso" in revised.lower() and "horas" in revised.lower()
         print(json.dumps({"benchmark":"writing_smoke", "kind":kind,
                           "seconds":round(time.monotonic()-started, 3),
                           "truncated":result.truncated,
