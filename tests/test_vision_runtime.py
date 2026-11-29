@@ -644,9 +644,17 @@ def test_camera_text_uses_native_detail_and_sparse_segmentation(monkeypatch):
     service = LocalVision(Settings())
     monkeypatch.setattr("nexus.vision.local.shutil.which", lambda _: "/usr/bin/tesseract")
     def run(command, image, is_cancelled):
-        assert command[-2:] == ["--psm", "11"]
+        assert command[-3:] == ["--psm", "11", "tsv"]
         with Image.open(io.BytesIO(image)) as photo:
             assert photo.mode == "RGB"
-        return subprocess.CompletedProcess(command, 0, stdout=b"NEXUS CORE 2026")
+        return subprocess.CompletedProcess(command, 0, stdout=(
+            b"level\tpage_num\tblock_num\tpar_num\tline_num\tconf\ttext\n"
+            b"5\t1\t1\t1\t1\t90\tNEXUS\n"
+            b"5\t1\t1\t1\t1\t80\tCORE\n"
+            b"5\t1\t1\t1\t1\t20\t2026\n"))
     monkeypatch.setattr(service, "_run_ocr", run)
-    assert "NEXUS CORE 2026" in service.describe_camera_text(image_bytes())["description"]
+    result = service.describe_camera_text(image_bytes())
+    assert "NEXUS CORE 2026" in result["description"]
+    assert result["ocr_mean_word_confidence"] == 63.3
+    assert result["ocr_uncertain"] is True
+    assert "Leitura incerta" in result["description"]
