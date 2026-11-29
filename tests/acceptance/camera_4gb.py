@@ -11,7 +11,7 @@ from nexus.config.settings import Settings
 def main():
     service = LocalVision(Settings())
     actual_capture = service._capture
-    for source, dark in (("testsrc2=size=1920x1080:rate=15", False),
+    for source, dark in (("testsrc2=size=1280x720:rate=15", False),
                          ("color=black:size=1920x1080:rate=15", True)):
         def synthetic_capture(command, **kwargs):
             # Replace only the V4L2 input; keep real camera filters, encoding,
@@ -45,7 +45,7 @@ def main():
                 photo = service.camera(0, preserve_text=True)
                 with Image.open(io.BytesIO(photo)) as frame:
                     frame.load()
-                    assert max(frame.size) == service.MODEL_IMAGE_EDGE
+                    assert frame.size == (1280, 720)
                     print(json.dumps({"benchmark": "camera_ocr_resolution",
                                       "width": frame.width, "height": frame.height,
                                       "physical_webcam": False}), flush=True)
