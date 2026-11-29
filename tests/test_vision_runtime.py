@@ -503,3 +503,53 @@ def test_live_frame_validates_image_and_rejects_black():
     with pytest.raises(VisionInputError):
         service.prepare_camera_frame(b"not an image")
     assert service.prepare_camera_frame(image_bytes()).startswith(bytes([137]) + b"PNG")
+
+
+def test_moondream_native_retry_preserves_exact_image_question_and_budget(monkeypatch):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+
+    class Native(Transport):
+        def chat_stream(self, *, payload, timeout, on_partial, is_cancelled):
+            self.original = payload
+            return {"done": True, "message": {"content": ""}}
+
+        def generate_stream(self, *, payload, timeout, on_partial, is_cancelled):
+            self.native = payload
+            self.remaining = timeout
+            return {"done": True, "message": {"content": "Red."}}
+
+    transport = Native({})
+    service = LocalVision(Settings(), transport=transport)
+    result = service.describe(image_bytes(), model="moondream:latest",
+                              question="What color is the square?", is_cancelled=lambda: False)
+    assert result["description"] == "Red."
+    assert transport.native["prompt"] == transport.original["messages"][0]["content"]
+    assert transport.native["images"] == transport.original["messages"][0]["images"]
+    assert transport.native["options"] == transport.original["options"]
+    assert transport.native["keep_alive"] == transport.original["keep_alive"]
+    assert 0 < transport.remaining <= service.settings.local_model_timeout
+    assert not transport.calls
+
+
+def test_native_generate_stream_normalizes_frames_and_checks_cancel():
+    import json
+    from nexus.models.ollama_transport import OllamaTransport, OllamaCancelledError
+    requests = []
+    class Frames(io.BytesIO):
+        pass
+    def opener(request, *, timeout):
+        requests.append((request.full_url, json.loads(request.data)))
+        return Frames(b'{"response":"Red","done":false}\n{"response":".","done":true}\n')
+    transport = OllamaTransport(opener=opener)
+    result = transport.generate_stream(payload={"prompt": "Color?", "images": ["fixture"]},
+                                       timeout=5, on_partial=lambda _: None,
+                                       is_cancelled=lambda: False)
+    assert result["message"]["content"] == "Red."
+    assert requests[0][0].endswith("/api/generate")
+    assert requests[0][1]["images"] == ["fixture"]
+    assert requests[0][1]["stream"] is True
+    with pytest.raises(OllamaCancelledError):
+        transport.generate_stream(payload={}, timeout=5, on_partial=lambda _: None,
+                                  is_cancelled=lambda: True)
+    assert len(requests) == 1
