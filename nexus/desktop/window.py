@@ -1630,7 +1630,7 @@ class DesktopWindow:
         consent = self.messagebox.askyesno(
             "Nexus Core — autorização visual",
             f"Autorizar UMA captura/leitura de {label} e enviar esta imagem "
-            "somente ao Ollama local para responder sua pergunta?\n\n"
+            "somente ao OCR ou Ollama local para responder sua pergunta?\n\n"
             "A imagem pode conter dados privados. Nenhum acesso contínuo "
             "será iniciado. Esta autorização vale apenas para esta análise.",
             parent=self.root,
@@ -1655,7 +1655,7 @@ class DesktopWindow:
             self.recognizer.stop()
         if self._speaking:
             self._stop_speaking()
-        self.status.configure(text="Analisando imagem no Ollama local…")
+        self.status.configure(text="Analisando imagem localmente…")
         self._append("Você", f"[Visão autorizada: {label}] {question}", "user")
         self._start_worker(self._analyze_vision, source, selection, question)
 
