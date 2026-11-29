@@ -193,7 +193,7 @@ class DesktopWindow:
         self._permission_dialog: PermissionDialog | None = None
         self._workers: list[Thread] = []
 
-        root.title(f"Nexus Core {settings.version} — Conversa local")
+        root.title(f"NEXUS CORE {settings.version} — Conversa local")
         root.geometry(
             self._saved_preferences.geometry
             if self._saved_preferences is not None else "980x720"
@@ -1740,7 +1740,13 @@ class DesktopWindow:
             # Only user-authorized captures reach the GUI preview queue.
             # No image is retained in the conversation history.
             self._camera_frames.put((source, image))
-            result = self._describe_authorized_image(service, image, question)
+            if isinstance(service, LocalVision) and source in ("window", "display", "screen"):
+                result = service.describe_screen(
+                    image, question=question,
+                    is_cancelled=lambda: self._cancel_requested or self._closing,
+                )
+            else:
+                result = self._describe_authorized_image(service, image, question)
             if not isinstance(result, dict) or not isinstance(
                 result.get("description"), str
             ) or not result["description"].strip():
