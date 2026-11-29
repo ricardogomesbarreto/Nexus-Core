@@ -25,7 +25,7 @@ from typing import Callable
 from nexus.config.settings import Settings
 from nexus.models.resource_budget import ResourceBudget
 from nexus.models.ollama_transport import (
-    OllamaHTTPError, OllamaTimeoutError, OllamaUnavailableError,
+    OllamaCancelledError, OllamaHTTPError, OllamaTimeoutError, OllamaUnavailableError,
     OllamaTransport, OllamaTransportError,
 )
 from nexus.security.paths import PathSecurity
@@ -547,9 +547,20 @@ class LocalVision:
         }
         check_cancelled()
         try:
-            response = self.transport.chat(
-                payload=payload, timeout=self.settings.local_model_timeout
-            )
+            stream = getattr(self.transport, "chat_stream", None)
+            if is_cancelled is not None and callable(stream):
+                # Consume bounded NDJSON without publishing partial image descriptions.
+                # Closing the response interrupts the client between received frames.
+                response = stream(
+                    payload=payload, timeout=self.settings.local_model_timeout,
+                    on_partial=lambda _text: None, is_cancelled=is_cancelled,
+                )
+            else:
+                response = self.transport.chat(
+                    payload=payload, timeout=self.settings.local_model_timeout
+                )
+        except OllamaCancelledError as exc:
+            raise VisionError("Análise cancelada.") from exc
         except OllamaTimeoutError as exc:
             raise VisionError(
                 f"O modelo visual '{model_name}' excedeu o tempo de resposta "
