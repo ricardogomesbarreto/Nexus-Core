@@ -18,3 +18,6 @@ printf '%s\n' 'Referência real conferida pelo autor.' | python -m nexus.agent.m
 python -m nexus.agent.manuscript export redes rascunho
 ```
 Substitua os exemplos por conteúdo e referências reais. Para converter, use pedido explícito no desktop: "Converta /home/USUARIO/Nexus-Manuscripts/redes/rascunho.md em /home/USUARIO/Nexus-Manuscripts/redes/rascunho.docx" e confirme a ação. Não inventar fontes.
+
+## Resultado confirmado da RC20
+CI 46303358482: 1971 testes pytest aprovados; desktop mediana 4,981 s até primeiro texto, 9,563 s total, UI 58 ms; 16 respostas e 4 cancelamentos. A revisão real Humanizer foi recusada pela verificação de elementos protegidos; não homologada. RC21 adiciona lista literal explícita de elementos a preservar no pedido, mantendo a validação e o teste. Nenhum ganho de qualidade ou latência presumido.
