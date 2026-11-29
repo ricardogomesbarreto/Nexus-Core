@@ -21,6 +21,40 @@
 
 OCR local opcional para capturas autorizadas, contexto visual Moondream ampliado e ajustes de cadência do Piper. Mantém o perfil textual da RC4. [Notas da RC5](docs/RELEASE_NOTES_v0.9.21rc5.md). Aceite físico pendente.
 
+### Instalação e dependências por funcionalidade (RC5)
+
+O instalador guiado é o caminho recomendado para Ubuntu Desktop com Python 3.12 ou superior. Ele verifica requisitos, solicita autorização antes de instalar pacotes do sistema, configura PostgreSQL local, prepara modelos e ambiente Python isolado, e oferece voz neural e OCR. Não exige instalação global de bibliotecas Python.
+
+```bash
+python3 scripts/install_linux.py --check
+python3 scripts/install_linux.py
+```
+
+| Capacidade | Dependências | Instalação |
+| --- | --- | --- |
+| Desktop e banco | Python >=3.12, venv, Tk, PostgreSQL, psycopg[binary], XDG/GTK | Requisitos do instalador Ubuntu |
+| Conversação offline | Ollama, qwen3:1.7b | Preparação guiada, download autorizado |
+| Reconhecimento de fala | Vosk PT-BR, PipeWire ou ALSA | Extra voice, modelo local e ferramentas de áudio |
+| Voz masculina neural | piper-tts>=1.3,<2, ONNX Runtime, NumPy, Faber Medium ONNX + JSON | Oferecida pelo instalador; dependências transitivas pelo pip; preservada nas atualizações gerenciadas quando instalada |
+| Voz feminina | RHVoice Letícia, quando disponível; eSpeak NG de contingência | Oferecida pelo instalador |
+| Leitura de tela | Tesseract, idiomas por e eng | Oferecida e validada pelo instalador |
+| Visão computacional | Pillow, dbus-next, FFmpeg, portal Wayland ou ImageMagick/X11, Moondream ou Gemma | Extra vision e modelo visual autorizado; portal/compositor depende do sistema |
+| Mapas | pmtiles | Extra maps na instalação guiada |
+| Sandbox / integrações externas | Docker, executáveis Craft/REA compatíveis | Opcionais; instalação/configuração independente e verificação por capacidade |
+
+O Tesseract não interpreta objetos: extrai texto em português e inglês. No ensaio isolado físico de 28/11/2026, a captura foi lida em 1,32 s; o Moondream demorou 42,67 s e apresentou imprecisões. Isso não constitui homologação integral da RC5 nem garantia de tempo em outro hardware.
+
+Para reparar OCR no Ubuntu, caso a etapa opcional tenha sido recusada:
+
+```bash
+sudo apt install tesseract-ocr tesseract-ocr-por tesseract-ocr-eng
+tesseract --list-langs
+```
+
+O diagnóstico visual `--vision-check` indica a presença do executável OCR; a lista de idiomas confirma os pacotes necessários. Para reparar Piper, execute no Python do ambiente gerenciado ativo: `python -m pip install "piper-tts>=1.3,<2"` (não no Python global). O instalador também verifica os arquivos do modelo Faber e testa a importação de Piper e ONNX Runtime após a instalação. Um motor ausente é sinalizado, sem declarar a funcionalidade pronta.
+
+**Portabilidade Linux:** Ubuntu reconhecido é o alvo atual do instalador automático. Debian, Fedora, Arch e outras distribuições devem usar `--check` para inventário e instalar os equivalentes de sistema pelo seu gerenciador de pacotes, conforme as versões e a arquitetura disponíveis. A presença de Python >=3.12, ambiente gráfico, PostgreSQL, Ollama e dependências não equivale a homologação. Não executar apt em distribuições não reconhecidas; não há garantia de instalação automática universal. Hardware, drivers, portal, permissões e disponibilidade de wheels exigem testes específicos. Não habilitar serviços no boot sem autorização; não remover modelos, dados ou pacotes de outras aplicações.
+
 ## v0.9.21-rc.4 — perguntas consecutivas em 4 GB
 
 O perfil compacto pode reaproveitar o modelo de texto durante quatro segundos entre perguntas quando há memória suficiente. O ensaio de dez turnos também verifica que o Ollama descarrega o modelo em repouso. [Notas da RC4](docs/RELEASE_NOTES_v0.9.21rc4.md).
