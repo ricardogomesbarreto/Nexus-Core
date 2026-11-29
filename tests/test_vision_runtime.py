@@ -374,3 +374,38 @@ def test_cancelled_vision_response_is_discarded():
     service = LocalVision(Settings(), transport=TransportWithCancellation({}))
     with pytest.raises(VisionError, match="Análise cancelada"):
         service.describe(image_bytes(), is_cancelled=lambda: state["cancelled"])
+
+
+def test_ocr_cooperative_cancellation_reaps_real_child():
+    import sys
+    import time
+    started = time.monotonic()
+    with pytest.raises(VisionError, match="Análise cancelada"):
+        LocalVision._run_ocr(
+            [sys.executable, "-c", "import time; time.sleep(30)"],
+            b"image", lambda: time.monotonic() - started >= 0.25,
+        )
+    assert time.monotonic() - started < 3
+
+
+def test_ocr_cooperative_poll_preserves_full_input():
+    import sys
+    import hashlib
+    image = b"x" * 100000
+    code = ("import sys, time, hashlib; data=sys.stdin.buffer.read(); "
+            "time.sleep(0.3); print(hashlib.sha256(data).hexdigest())")
+    result = LocalVision._run_ocr([sys.executable, "-c", code], image, lambda: False)
+    assert result.returncode == 0
+    assert result.stdout.decode().strip() == hashlib.sha256(image).hexdigest()
+
+
+def test_cancelled_ocr_never_falls_back_to_ollama(monkeypatch):
+    transport = Transport({})
+    service = LocalVision(Settings(), transport=transport)
+    monkeypatch.setattr("nexus.vision.local.shutil.which", lambda name: "/usr/bin/tesseract")
+    def cancelled(*args, **kwargs):
+        raise VisionError("Análise cancelada.")
+    monkeypatch.setattr(service, "_run_ocr", cancelled)
+    with pytest.raises(VisionError, match="Análise cancelada"):
+        service.describe_screen(image_bytes(), is_cancelled=lambda: False)
+    assert not transport.calls
