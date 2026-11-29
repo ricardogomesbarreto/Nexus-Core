@@ -10,7 +10,7 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc25; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc25-722F37">
+  <img alt="Código v0.9.21rc26; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc26-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
@@ -37,9 +37,9 @@ Fontes dos exemplos: [AMD Ryzen 3 3200U](https://www.amd.com/en/support/download
 
 Os processadores são exemplos por núcleos físicos e threads, não equipamentos individualmente homologados. CPU, RAM efetiva, largura de banda, drivers e temperatura influenciam a inferência. A CI limita duas CPUs lógicas, 4.000.000.000 bytes compartilhados e zero swap; isso não equivale a um desktop físico com 4 GB. SSD e SWAP são sugestões; não substituem RAM. GPU não é requisito. O instalador automático tem como alvo Ubuntu reconhecido com Python 3.12+; outras distribuições permanecem em diagnóstico. Modelos maiores e inferência multimodal simultânea não estão homologados. Diagnóstico passivo: `python -m nexus.platforms.hardware`.
 
-## v0.9.21-rc.25 — revisão conservadora e confiança OCR
+## v0.9.21-rc.26 — revisão validada e detalhe visual
 
-Revisão pelo modelo sem marcadores artificiais, com validação literal mantida; regras locais restritas e opção `preview revisar --model-only` para diagnóstico real. OCR de câmera informa confiança média por palavra e sinaliza leitura incerta, sem forçar formato. RC24: 1983 testes aprovados, revisão real reprovada e Qwen 4/5. [Notas](docs/RELEASE_NOTES_v0.9.21rc25.md). CI e aceite físico pendentes (#128).
+RC26 corrige o formato do prompt de revisão, valida a saída e rejeita eco do texto original. Mantém proteção literal, regras locais e diagnóstico `--model-only`. Qwen compacto recebe detalhe visual limitado a 640 px; rascunhos têm orçamento de saída menor. RC25: 1986 testes aprovados, revisão real reprovada, Qwen 4/5, resposta mediana 10,813 s. Melhorias RC26 ainda não homologadas. [Notas](docs/RELEASE_NOTES_v0.9.21rc26.md). CI e aceite físico pendentes (#128).
 
 ## v0.9.21-rc.24 — preservação de literais e resolução nativa
 

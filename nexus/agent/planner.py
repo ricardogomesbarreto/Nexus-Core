@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from nexus.agent.writing import CONVERSATION_STYLE, writing_intent, writing_request, validate_revision, conservative_revision
+from nexus.agent.writing import CONVERSATION_STYLE, writing_intent, writing_request, finalize_revision, conservative_revision
 from nexus.models.contracts import ModelError, ModelProviderResourceError, ModelProviderTimeoutError, ModelProviderUnavailableError, ModelRequest, ModelResponse
 from nexus.security import PermissionDecision
 from nexus.tools import ContractViolation, ToolExecutor, ToolRegistry, ToolResult
@@ -389,7 +389,7 @@ class AgentPlanner:
                 if response.truncated:
                     return AgentProposal(type="message", content="Revisão incompleta; divida o trecho. Original:\\n" + material)
                 try:
-                    validate_revision(material, answer)
+                    answer = finalize_revision(material, answer)
                 except ValueError as exc:
                     return AgentProposal(type="message", content=str(exc) + "\\n" + material)
             elif response.truncated:

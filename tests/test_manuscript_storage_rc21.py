@@ -122,5 +122,23 @@ def test_conservative_revision_does_not_modify_protected_spans(source, expected)
     from nexus.agent.writing import conservative_revision, validate_revision, writing_request
     assert conservative_revision(source) == expected
     validate_revision(source, expected)
+    assert writing_request("revisar", source).prompt == "Texto a revisar:\n" + source
+
+def test_revision_finalization_rejects_echo_and_unsafe_wrappers():
     import json
-    assert json.loads(writing_request("revisar", source).prompt)["texto"] == source
+    from nexus.agent.writing import finalize_revision, RevisionRejected
+    source = "É importante destacar que o curso tem 80 horas."
+    revised = "O curso tem 80 horas."
+    assert finalize_revision(source, revised) == revised
+    assert finalize_revision(source, json.dumps({"texto": revised})) == revised
+    for candidate, code in (
+        (source, "unchanged"),
+        (json.dumps({"amostra_de_estilo": "", "texto": source}), "unchanged"),
+        (json.dumps({"texto": "O curso tem 90 horas."}), "protected_literals"),
+        (json.dumps({"texto": revised, "extra": "x"}), "invalid_format"),
+        ("{invalid", "invalid_format"),
+    ):
+        with pytest.raises(RevisionRejected) as error:
+            finalize_revision(source, candidate)
+        assert error.value.code == code
+

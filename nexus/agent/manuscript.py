@@ -95,7 +95,7 @@ class Manuscripts:
 
 def preview_section(kind, material, provider=None, *, model_only=False):
     """Generate one bounded section for explicit human review; never save it."""
-    from nexus.agent.writing import writing_request, validate_revision, conservative_revision, RevisionRejected
+    from nexus.agent.writing import writing_request, finalize_revision, conservative_revision, RevisionRejected
     from nexus.models.contracts import ModelResponse
     request = writing_request(kind, material.strip())
     if kind == "revisar" and provider is None and not model_only:
@@ -117,8 +117,7 @@ def preview_section(kind, material, provider=None, *, model_only=False):
     if kind == "revisar":
         if result.truncated:
             raise RevisionRejected("truncated", "Revisão incompleta. Preserve o original.")
-        validate_revision(material, result.content)
-        text = result.content
+        text = finalize_revision(material, result.content)
     else:
         text = result.content
     return {"text": text, "partial": result.truncated,
