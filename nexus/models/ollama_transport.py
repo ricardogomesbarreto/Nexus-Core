@@ -123,9 +123,19 @@ class OllamaTransport:
             ) from exc
 
     def chat_stream(self, *, payload, timeout: float, on_partial, is_cancelled):
-        """Read bounded Ollama NDJSON; close the socket on cancellation/error."""
+        """Read bounded Ollama chat NDJSON."""
+        return self._stream(payload=payload, timeout=timeout, on_partial=on_partial,
+                            is_cancelled=is_cancelled, generate=False)
+
+    def generate_stream(self, *, payload, timeout: float, on_partial, is_cancelled):
+        """Use the model's native completion template and normalize response."""
+        return self._stream(payload=payload, timeout=timeout, on_partial=on_partial,
+                            is_cancelled=is_cancelled, generate=True)
+
+    def _stream(self, *, payload, timeout, on_partial, is_cancelled, generate):
+        endpoint = "/api/generate" if generate else "/api/chat"
         request = Request(
-            f"{self.base_url}/api/chat",
+            f"{self.base_url}{endpoint}",
             data=json.dumps({**payload, "stream": True}).encode("utf-8"),
             headers={"Content-Type": "application/json"}, method="POST",
         )
@@ -157,9 +167,14 @@ class OllamaTransport:
                         frame = json.loads(line.decode("utf-8"))
                     except (UnicodeDecodeError, JSONDecodeError) as exc:
                         raise OllamaInvalidJSONError("Ollama retornou fluxo inválido") from exc
-                    if not isinstance(frame, dict) or not isinstance(frame.get("message"), dict):
+                    if not isinstance(frame, dict):
                         raise OllamaInvalidJSONError("Ollama retornou fluxo inválido")
-                    chunk = frame["message"].get("content")
+                    if generate:
+                        chunk = frame.get("response")
+                    else:
+                        if not isinstance(frame.get("message"), dict):
+                            raise OllamaInvalidJSONError("Ollama retornou fluxo inválido")
+                        chunk = frame["message"].get("content")
                     if type(chunk) is not str:
                         raise OllamaInvalidJSONError("Ollama retornou texto inválido")
                     characters += len(chunk)
