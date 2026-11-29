@@ -63,7 +63,7 @@ def main():
     original = io.BytesIO()
     image.save(original, "PNG")
     start = time.monotonic()
-    result = LocalVision(Settings(), transport=NoOllama()).describe_screen(original.getvalue())
+    result = LocalVision(Settings(), transport=NoOllama()).describe_screen(original.getvalue(), is_cancelled=lambda: False)
     assert result["model"] == "tesseract:por+eng"
     assert all(line in fold(result["description"]) for line in expected)
     print(json.dumps({"benchmark": "integrated_ocr", "seconds": round(time.monotonic() - start, 3),
