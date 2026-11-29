@@ -7,7 +7,7 @@ def test_settings():
     settings = load_settings({})
 
     assert settings.app_name == "Nexus Core"
-    assert settings.version == "0.9.21rc21"
+    assert settings.version == "0.9.21rc22"
     assert settings.connectivity_monitor_interval == 30.0
     assert settings.connectivity_confirmation_threshold == 2
 
