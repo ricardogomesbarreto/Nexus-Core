@@ -93,12 +93,12 @@ class Manuscripts:
         return _write_new(self.policy, str(path / (identifier(name) + ".md")), bytes(output))
 
 
-def preview_section(kind, material, provider=None):
+def preview_section(kind, material, provider=None, *, model_only=False):
     """Generate one bounded section for explicit human review; never save it."""
-    from nexus.agent.writing import writing_request, restore_revision, conservative_revision, RevisionRejected
+    from nexus.agent.writing import writing_request, validate_revision, conservative_revision, RevisionRejected
     from nexus.models.contracts import ModelResponse
     request = writing_request(kind, material.strip())
-    if kind == "revisar" and provider is None:
+    if kind == "revisar" and provider is None and not model_only:
         local = conservative_revision(material)
         if local is not None:
             return {"text": local, "partial": False, "saved": False,
@@ -117,7 +117,8 @@ def preview_section(kind, material, provider=None):
     if kind == "revisar":
         if result.truncated:
             raise RevisionRejected("truncated", "Revisão incompleta. Preserve o original.")
-        text = restore_revision(material, result.content)
+        validate_revision(material, result.content)
+        text = result.content
     else:
         text = result.content
     return {"text": text, "partial": result.truncated,
@@ -140,6 +141,7 @@ def main():
     ref.add_argument("number", type=int)
     preview = actions.add_parser("preview")
     preview.add_argument("kind", choices=("artigo", "livro", "capitulo", "relatorio", "revisar"))
+    preview.add_argument("--model-only", action="store_true", help="Testar o modelo sem aplicar regras locais.")
     export = actions.add_parser("export")
     export.add_argument("project")
     export.add_argument("name")
@@ -149,7 +151,7 @@ def main():
             raw = sys.stdin.buffer.read(2401)
             if len(raw) > 2400:
                 raise ValueError("Contexto grande demais.")
-            print(json.dumps(preview_section(args.kind, raw.decode("utf-8")), ensure_ascii=False))
+            print(json.dumps(preview_section(args.kind, raw.decode("utf-8"), model_only=args.model_only), ensure_ascii=False))
             return
         store = Manuscripts()
         if args.action == "create":
