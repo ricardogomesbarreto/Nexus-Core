@@ -164,7 +164,8 @@ class LocalSpeaker(_StoppableProcess):
             return
         try:
             process = subprocess.Popen(
-                [binary, "-v", self.VOICES[voice], "-s", "155", "-b", "1", "--stdin"],
+                [binary, "-v", self.VOICES[voice],
+                 *(["-s", "155"] if voice == "Masculina" else []), "-b", "1", "--stdin"],
                 stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE, text=True, encoding="utf-8",
             )
