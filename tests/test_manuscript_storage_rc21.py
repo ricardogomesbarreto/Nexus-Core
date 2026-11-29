@@ -80,3 +80,11 @@ def test_conservative_revision_preserves_user_example_without_model():
     assert not result["partial"] and not result["saved"]
     assert conservative_revision("O curso tem 80 horas.") is None
     assert conservative_revision("Amostra: Uso 2 exemplos.\nTexto: " + source) is None
+
+
+def test_revision_rejection_has_safe_specific_reason():
+    from nexus.agent.writing import RevisionRejected, validate_revision
+    with pytest.raises(RevisionRejected) as error:
+        validate_revision("O curso tem 80 horas.", "O curso tem 90 horas.")
+    assert error.value.code == "protected_literals"
+    assert "80" not in str(error.value) and "90" not in str(error.value)

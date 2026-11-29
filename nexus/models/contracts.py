@@ -131,9 +131,13 @@ class ModelRequest:
     max_output_tokens: int | None = None
     timeout_seconds: float | None = None
     concise_if_compact: bool = False
+    writing_context: bool = False
 
     def __post_init__(self) -> None:
         _validate_boolean("concise_if_compact", self.concise_if_compact)
+        _validate_boolean("writing_context", self.writing_context)
+        if self.writing_context and (self.json_mode or self.think):
+            raise ModelValidationError("writing_context requer escrita textual sem raciocínio prolongado")
         _validate_non_blank_text(
             "prompt",
             self.prompt,
