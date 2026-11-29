@@ -19,7 +19,7 @@ import tempfile
 import unicodedata
 import warnings
 from pathlib import Path
-from time import monotonic
+from time import monotonic, sleep
 from typing import Callable
 
 from nexus.config.settings import Settings
@@ -33,6 +33,10 @@ from nexus.security.paths import PathSecurity
 
 class VisionError(RuntimeError):
     """Generic operational failure without image data or credentials."""
+
+
+class VisionMemoryError(VisionError):
+    """Insufficient live memory for safe local inference."""
 
 
 class VisionInputError(VisionError, ValueError):
@@ -394,7 +398,7 @@ class LocalVision:
         if available is None:
             return
         if available < 1024:
-            raise VisionError(
+            raise VisionMemoryError(
                 "Memória disponível abaixo de 1 GiB. A análise visual foi "
                 "interrompida antes de carregar o modelo. Feche aplicativos "
                 "pesados e confira 'free -h' e 'ollama ps'."
@@ -410,7 +414,7 @@ class LocalVision:
             raise VisionError("Tamanho do modelo visual local inválido.")
         size_mib = (size + 1024 * 1024 - 1) // (1024 * 1024)
         if size_mib + 512 > available:
-            raise VisionError(
+            raise VisionMemoryError(
                 f"Memória insuficiente para análise visual no perfil eco: "
                 f"{available} MiB disponíveis, modelo '{model_name}' com "
                 f"{size_mib} MiB em disco. Feche aplicativos pesados ou "
@@ -561,49 +565,56 @@ class LocalVision:
         check_cancelled()
         try:
             stream = getattr(self.transport, "chat_stream", None)
+            generate = getattr(self.transport, "generate_stream", None)
             deadline = monotonic() + self.settings.local_model_timeout
-            if is_cancelled is not None and callable(stream):
-                # Consume bounded NDJSON without publishing partial image descriptions.
-                # Closing the response interrupts the client between received frames.
-                response = stream(
-                    payload=payload, timeout=self.settings.local_model_timeout,
-                    on_partial=lambda _text: None, is_cancelled=is_cancelled,
-                )
-                # Moondream can return a terminal empty streamed response.
-                # A single native-template retry preserves the original image,
-                # question and model, and shares the original time budget.
-                if (model_name.startswith("moondream:")
-                        and isinstance(response, dict) and response.get("done") is True
-                        and isinstance(response.get("message"), dict)
-                        and isinstance(response["message"].get("content"), str)
-                        and not response["message"]["content"].strip()):
-                    check_cancelled()
-                    self._check_visual_memory(model_name)
-                    check_cancelled()
-                    remaining = deadline - monotonic()
-                    if remaining <= 0:
-                        raise OllamaTimeoutError("tempo limite visual")
-                    generate = getattr(self.transport, "generate_stream", None)
-                    if callable(generate):
-                        # The registry's Moondream template is Question/Answer,
-                        # and /api/generate accepts images at the top level.
-                        # Keep the exact authorized question and pixels.
-                        native = {
-                            "model": model_name,
-                            "prompt": prompt,
-                            "images": payload["messages"][0]["images"],
-                            "options": options,
-                            "keep_alive": payload["keep_alive"],
-                        }
-                        response = generate(payload=native, timeout=remaining,
-                                            on_partial=lambda _text: None,
-                                            is_cancelled=is_cancelled)
-                    else:
-                        response = self.transport.chat(payload=payload, timeout=remaining)
+            cancelled = is_cancelled or (lambda: False)
+            native_first = model_name.startswith("moondream:") and callable(generate)
+            if native_first:
+                # Native Question/Answer completion avoids the known empty
+                # chat response before loading the same model a second time.
+                native = {
+                    "model": model_name,
+                    "prompt": prompt,
+                    "images": payload["messages"][0]["images"],
+                    "options": {**options, "temperature": 0.0},
+                    "keep_alive": payload["keep_alive"],
+                }
+                response = generate(payload=native, timeout=self.settings.local_model_timeout,
+                                    on_partial=lambda _text: None, is_cancelled=cancelled)
+            elif is_cancelled is not None and callable(stream):
+                response = stream(payload=payload, timeout=self.settings.local_model_timeout,
+                                  on_partial=lambda _text: None, is_cancelled=is_cancelled)
             else:
-                response = self.transport.chat(
-                    payload=payload, timeout=self.settings.local_model_timeout
-                )
+                response = self.transport.chat(payload=payload, timeout=self.settings.local_model_timeout)
+
+            # One compatibility attempt only, without bypassing the cold-load
+            # guard. Allow the zero-keepalive runner to finish unloading first.
+            if (model_name.startswith("moondream:")
+                    and (native_first or (is_cancelled is not None and callable(stream)))
+                    and isinstance(response, dict) and response.get("done") is True
+                    and isinstance(response.get("message"), dict)
+                    and isinstance(response["message"].get("content"), str)
+                    and not response["message"]["content"].strip()):
+                retry_deadline = min(deadline, monotonic() + 8)
+                while True:
+                    check_cancelled()
+                    try:
+                        self._check_visual_memory(model_name)
+                        break
+                    except VisionMemoryError:
+                        remaining = retry_deadline - monotonic()
+                        if remaining <= 0:
+                            raise
+                        sleep(min(0.2, remaining))
+                check_cancelled()
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise OllamaTimeoutError("tempo limite visual")
+                if native_first and callable(stream):
+                    response = stream(payload=payload, timeout=remaining,
+                                      on_partial=lambda _text: None, is_cancelled=cancelled)
+                else:
+                    response = self.transport.chat(payload=payload, timeout=remaining)
         except OllamaCancelledError as exc:
             raise VisionError("Análise cancelada.") from exc
         except OllamaTimeoutError as exc:
