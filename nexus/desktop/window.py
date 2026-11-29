@@ -1750,7 +1750,9 @@ class DesktopWindow:
             # Only user-authorized captures reach the GUI preview queue.
             # No image is retained in the conversation history.
             self._camera_frames.put((source, image))
-            if isinstance(service, LocalVision) and source in ("window", "display", "screen"):
+            if isinstance(service, LocalVision) and source == "camera" and service.requests_text(question):
+                result = service.describe_camera_text(image, is_cancelled=lambda: self._cancel_requested or self._closing)
+            elif isinstance(service, LocalVision) and source in ("window", "display", "screen"):
                 result = service.describe_screen(
                     image, question=question,
                     is_cancelled=lambda: self._cancel_requested or self._closing,

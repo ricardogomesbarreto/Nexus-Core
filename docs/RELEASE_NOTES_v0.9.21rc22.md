@@ -1,0 +1,5 @@
+# NEXUS CORE 0.9.21rc22 — correções do aceite físico
+
+RC21 física: instalação e diagnóstico aprovados; projeto, seção e exportação Markdown criados; duas revisões falharam com ValueError genérico; artigo parcial; OCR de webcam retornou fragmentos em 6,550 e 5,787 s. CI principal 46304363945: 1976 aprovados, 1 falha de nomenclatura README. Qwen alternativo 46304363960: 4/5 imagens, foguete reprovado, oom_kill 0. Sem aprovação integral.
+
+RC22: corrige README sem alterar teste; reduz prompt de revisão e pede seção curta com final completo. Regra local conservadora explícita para abertura redundante 'É importante destacar que ', sem modelo, preserva literais e identifica método no preview; demais revisões mantêm modelo e validação, smoke real mantido. Erro CLI indica classe de causas e preserva original. OCR de foto explícita usa escala de cinza, contraste automático e PSM 6 (bloco de texto); tela mantém PSM 11. Testes acrescentados; CI e teste físico pendentes. Não há remoção de dados, alteração de modelos, aprovação visual ou latência garantida. Gate #128 aberto.

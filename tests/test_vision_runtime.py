@@ -637,3 +637,16 @@ def test_visual_length_termination_is_marked_partial():
     result = service.describe(image_bytes(), model="gemma3:4b")
     assert result["description"].startswith("Uma sala com")
     assert "Descrição parcial" in result["description"]
+
+
+def test_camera_text_uses_grayscale_and_block_segmentation(monkeypatch):
+    import subprocess
+    service = LocalVision(Settings())
+    monkeypatch.setattr("nexus.vision.local.shutil.which", lambda _: "/usr/bin/tesseract")
+    def run(command, image, is_cancelled):
+        assert command[-2:] == ["--psm", "6"]
+        with Image.open(io.BytesIO(image)) as photo:
+            assert photo.mode == "L"
+        return subprocess.CompletedProcess(command, 0, stdout=b"NEXUS CORE 2026")
+    monkeypatch.setattr(service, "_run_ocr", run)
+    assert "NEXUS CORE 2026" in service.describe_camera_text(image_bytes())["description"]

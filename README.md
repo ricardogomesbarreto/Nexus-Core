@@ -10,7 +10,7 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc21; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc21-722F37">
+  <img alt="Código v0.9.21rc22; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc22-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
@@ -37,9 +37,13 @@ Fontes dos exemplos: [AMD Ryzen 3 3200U](https://www.amd.com/en/support/download
 
 Os processadores são exemplos por núcleos físicos e threads, não equipamentos individualmente homologados. CPU, RAM efetiva, largura de banda, drivers e temperatura influenciam a inferência. A CI limita duas CPUs lógicas, 4.000.000.000 bytes compartilhados e zero swap; isso não equivale a um desktop físico com 4 GB. SSD e SWAP são sugestões; não substituem RAM. GPU não é requisito. O instalador automático tem como alvo Ubuntu reconhecido com Python 3.12+; outras distribuições permanecem em diagnóstico. Modelos maiores e inferência multimodal simultânea não estão homologados. Diagnóstico passivo: `python -m nexus.platforms.hardware`.
 
+## v0.9.21-rc.22 — correções do aceite físico
+
+Revisão conservadora local para abertura redundante específica, com preservação literal; demais revisões continuam pelo modelo. Instruções compactas de escrita e diagnóstico de revisão melhorado. OCR de foto explícita usa cinza, contraste e segmentação de bloco. Corrige regressão de nomenclatura do README sem alterar testes. [Notas](docs/RELEASE_NOTES_v0.9.21rc22.md). CI e aceite físico pendentes (#128).
+
 ## v0.9.21-rc.21 — manuscritos, visão e armazenamento
 
-OCR de webcam preserva até 1536 pixels; descrições truncadas são sinalizadas. Área local de manuscritos (`python -m nexus.agent.manuscript`) cria projetos, gera prévia Humanizer, guarda seções e referências fornecidas pelo autor e exporta Markdown sem sobrescrever. WordCraft opcional converte o resultado por ação autorizada; PdfCraft permanece disponível para extração explícita de texto. Diagnóstico `python -m nexus.platforms.storage` é somente leitura e protege current/previous, sem excluir versões. [Notas e comandos](docs/RELEASE_NOTES_v0.9.21rc21.md). Normalização bibliográfica, limpeza efetiva, redução de dependências e metas de latência ainda pendentes. CI e gate #128 pendentes.
+OCR de webcam preserva até 1536 pixels; descrições truncadas são sinalizadas. Área local de manuscritos (`python -m nexus.agent.manuscript`) cria projetos, gera prévia Humanizer, guarda seções e referências fornecidas pelo autor e exporta Markdown sem sobrescrever. Conversão opcional de documentos por ação autorizada; extração explícita de texto PDF disponível. Diagnóstico `python -m nexus.platforms.storage` é somente leitura e protege current/previous, sem excluir versões. [Notas e comandos](docs/RELEASE_NOTES_v0.9.21rc21.md). Normalização bibliográfica, limpeza efetiva, redução de dependências e metas de latência ainda pendentes. CI e gate #128 pendentes.
 
 ## v0.9.21-rc.20 — escrita natural e Humanizer
 

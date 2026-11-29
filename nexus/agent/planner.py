@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from nexus.agent.writing import CONVERSATION_STYLE, writing_intent, writing_request, validate_revision
+from nexus.agent.writing import CONVERSATION_STYLE, writing_intent, writing_request, validate_revision, conservative_revision
 from nexus.models.contracts import ModelError, ModelProviderResourceError, ModelProviderTimeoutError, ModelProviderUnavailableError, ModelRequest, ModelResponse
 from nexus.security import PermissionDecision
 from nexus.tools import ContractViolation, ToolExecutor, ToolRegistry, ToolResult
@@ -367,6 +367,10 @@ class AgentPlanner:
                 request = writing_request(kind, material)
             except ValueError as exc:
                 return AgentProposal(type="message", content=str(exc))
+            if kind == "revisar":
+                local = conservative_revision(material)
+                if local is not None:
+                    return AgentProposal(type="message", content=local)
             # Writing is text-only; never interpret model output as an action.
             if is_cancelled is not None and is_cancelled():
                 raise ProposalError("Solicitação cancelada.")
