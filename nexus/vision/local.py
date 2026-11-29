@@ -197,7 +197,7 @@ class LocalVision:
             if not binary:
                 raise VisionError("X11 exige ImageMagick (comando import).")
             return self._capture([binary, "-window", "root", "png:-"],
-                                 max_edge=self.resource_budget.vision_edge)
+                                 max_edge=self.MODEL_IMAGE_EDGE)
         raise VisionError("Não há sessão gráfica Wayland/X11 disponível.")
 
     def selected_screen(self, *, window: bool = True) -> bytes:
@@ -209,7 +209,7 @@ class LocalVision:
             # capability, with a bounded read and the normal image sanitizer.
             with selected.open("rb") as stream:
                 data = stream.read(self.MAX_INPUT_BYTES + 1)
-            return self._normalize_image(data, max_edge=self.resource_budget.vision_edge)
+            return self._normalize_image(data, max_edge=self.MODEL_IMAGE_EDGE)
         except PortalError as exc:
             raise VisionError(str(exc)) from exc
         except OSError as exc:
@@ -387,6 +387,41 @@ class LocalVision:
                 "configure um modelo visual local menor. Nenhuma imagem foi enviada."
             )
 
+    def describe_screen(self, image: bytes, *, question: str | None = None,
+                        model: str | None = None,
+                        is_cancelled: Callable[[], bool] | None = None) -> dict:
+        """Read authorized screen text locally; never treat OCR as commands."""
+        prompt = self.validate_question(question)
+        if is_cancelled and is_cancelled():
+            raise VisionError("Análise cancelada.")
+        binary = shutil.which("tesseract")
+        # Keep custom visual questions on the multimodal path. The default
+        # desktop screen request can use literal OCR evidence without a model.
+        if binary and model is None and prompt == self.DEFAULT_PROMPT:
+            normalized = self._normalize_image(image, max_edge=self.MODEL_IMAGE_EDGE)
+            if is_cancelled and is_cancelled():
+                raise VisionError("Análise cancelada.")
+            try:
+                result = subprocess.run(
+                    [binary, "stdin", "stdout", "-l", "por+eng", "--psm", "11"],
+                    input=normalized, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    timeout=12, check=False,
+                    env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                result = None
+            if is_cancelled and is_cancelled():
+                raise VisionError("Análise cancelada.")
+            if result is not None and result.returncode == 0:
+                extracted = result.stdout.decode("utf-8", errors="replace").strip()
+                if len(re.findall(r"\w", extracted)) >= 12:
+                    return {"model": "tesseract:por+eng",
+                            "description": "Texto reconhecido na captura de tela (OCR local; "
+                            "objetos e layout não foram interpretados):\n\n"
+                            + extracted[:self.MAX_RESPONSE - 120]}
+        return self.describe(image, question=prompt, model=model,
+                             is_cancelled=is_cancelled)
+
     def describe(self, image: bytes, *, question: str | None = None,
                  model: str | None = None,
                  is_cancelled: Callable[[], bool] | None = None) -> dict:
@@ -407,6 +442,17 @@ class LocalVision:
         normalized = self._normalize_image(
             image, max_edge=self.resource_budget.vision_edge)
         check_cancelled()
+        options = self.resource_budget.vision_options()
+        if model_name.startswith("moondream:"):
+            # Image embeddings occupy context too. The compact 768-token
+            # budget can leave almost no room for the question and answer.
+            # Moondream 2 supports a 2048-token window; retain the eco
+            # thread, batch, output and memory-admission limits.
+            options["num_ctx"] = 2048
+            if prompt == self.DEFAULT_PROMPT:
+                # The small VQA model handles short, direct questions better
+                # than multi-instruction prompts. Preserve custom questions.
+                prompt = "Describe this image in Portuguese."
         payload = {
             "model": model_name,
             "messages": [{
@@ -414,7 +460,7 @@ class LocalVision:
                 "images": [base64.b64encode(normalized).decode("ascii")],
             }],
             "stream": False,
-            "options": self.resource_budget.vision_options(),
+            "options": options,
             "keep_alive": self.resource_budget.keep_alive,
         }
         check_cancelled()
@@ -463,7 +509,14 @@ class LocalVision:
             raise VisionError("Resposta visual inválida do Ollama.")
         answer = message["content"].strip()
         if not answer:
-            raise VisionError("O modelo visual não retornou descrição.")
+            reason = response.get("done_reason")
+            reason = reason if reason in ("stop", "length", "load") else "desconhecido"
+            count = response.get("eval_count")
+            count = str(count) if type(count) is int and 0 <= count <= 1000000 else "desconhecido"
+            raise VisionError(
+                f"O modelo visual não retornou descrição. Modelo: {model_name}; "
+                f"motivo: {reason}; tokens gerados: {count}."
+            )
         if len(answer) > self.MAX_RESPONSE:
             answer = answer[:self.MAX_RESPONSE]
         return {"model": model_name, "description": answer}
@@ -482,6 +535,7 @@ def vision_dependencies() -> dict:
             "wayland_portal_client": find_spec("dbus_next") is not None,
             "x11_import": bool(shutil.which("import")),
             "camera_ffmpeg": bool(shutil.which("ffmpeg")),
+            "screen_ocr_tesseract": bool(shutil.which("tesseract")),
         },
-        "notice": "O diagnóstico não captura imagens nem valida hardware real.",
+        "notice": "O diagnóstico não captura imagens nem valida hardware real. OCR requer idiomas por e eng.",
     }

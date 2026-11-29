@@ -254,3 +254,47 @@ def test_guided_installer_downloads_vision_model_only_after_consent(tmp_path, mo
     monkeypatch.setattr(install_linux, "_run", download)
     assert install_linux.prepare_local_models() is True
     assert state["downloads"] == [["/usr/bin/ollama", "pull", "gemma3:4b"]]
+
+
+def test_screen_ocr_already_ready_does_not_install(monkeypatch):
+    monkeypatch.setattr(install_linux, "ocr_ready", lambda: True)
+    monkeypatch.setattr(install_linux, "confirm", lambda _: pytest.fail("unexpected consent"))
+    monkeypatch.setattr(install_linux, "_run", lambda *a, **kw: pytest.fail("unexpected install"))
+    assert install_linux.prepare_screen_ocr() is True
+
+
+def test_screen_ocr_requires_consent_and_rechecks_languages(monkeypatch):
+    state = {"ready": False, "consent": False}
+    calls = []
+    monkeypatch.setattr(install_linux, "ocr_ready", lambda: state["ready"])
+    monkeypatch.setattr(install_linux, "_ubuntu_supported", lambda: True)
+    monkeypatch.setattr(install_linux, "installed", lambda _: True)
+    monkeypatch.setattr(install_linux, "confirm", lambda _: state["consent"])
+    def run(args, **kwargs):
+        calls.append(args)
+        state["ready"] = True
+    monkeypatch.setattr(install_linux, "_run", run)
+    assert install_linux.prepare_screen_ocr() is False
+    assert calls == []
+    state["consent"] = True
+    assert install_linux.prepare_screen_ocr() is True
+    assert calls == [["sudo", "apt-get", "install", "-y",
+                      "tesseract-ocr", "tesseract-ocr-por", "tesseract-ocr-eng"]]
+
+
+def test_ocr_readiness_requires_both_language_packs(monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(install_linux, "installed", lambda _: True)
+    monkeypatch.setattr(install_linux, "_run", lambda *a, **k:
+                        SimpleNamespace(stdout="List of languages:\neng\nosd\n"))
+    assert install_linux.ocr_ready() is False
+    monkeypatch.setattr(install_linux, "_run", lambda *a, **k:
+                        SimpleNamespace(stdout="List of languages:\neng\npor\nosd\n"))
+    assert install_linux.ocr_ready() is True
+
+
+def test_screen_ocr_never_uses_apt_on_other_distros(monkeypatch):
+    monkeypatch.setattr(install_linux, "ocr_ready", lambda: False)
+    monkeypatch.setattr(install_linux, "_ubuntu_supported", lambda: False)
+    monkeypatch.setattr(install_linux, "_run", lambda *a, **kw: pytest.fail("unexpected install"))
+    assert install_linux.prepare_screen_ocr() is False

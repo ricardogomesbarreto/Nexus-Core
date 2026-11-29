@@ -10,12 +10,50 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc4; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc4-722F37">
+  <img alt="Código v0.9.21rc5; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc5-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## v0.9.21-rc.5 — voz neural e leitura de tela
+
+OCR local opcional para capturas autorizadas, contexto visual Moondream ampliado e ajustes de cadência do Piper. Mantém o perfil textual da RC4. [Notas da RC5](docs/RELEASE_NOTES_v0.9.21rc5.md). Aceite físico pendente.
+
+### Instalação e dependências por funcionalidade (RC5)
+
+O instalador guiado é o caminho recomendado para Ubuntu Desktop com Python 3.12 ou superior. Ele verifica requisitos, solicita autorização antes de instalar pacotes do sistema, configura PostgreSQL local, prepara modelos e ambiente Python isolado, e oferece voz neural e OCR. Não exige instalação global de bibliotecas Python.
+
+```bash
+python3 scripts/install_linux.py --check
+python3 scripts/install_linux.py
+```
+
+| Capacidade | Dependências | Instalação |
+| --- | --- | --- |
+| Desktop e banco | Python >=3.12, venv, Tk, PostgreSQL, psycopg[binary], XDG/GTK | Requisitos do instalador Ubuntu |
+| Conversação offline | Ollama, qwen3:1.7b | Preparação guiada, download autorizado |
+| Reconhecimento de fala | Vosk PT-BR, PipeWire ou ALSA | Extra voice, modelo local e ferramentas de áudio |
+| Voz masculina neural | piper-tts>=1.3,<2, ONNX Runtime, NumPy, Faber Medium ONNX + JSON | Oferecida pelo instalador; dependências transitivas pelo pip; preservada nas atualizações gerenciadas quando instalada |
+| Voz feminina | RHVoice Letícia, quando disponível; eSpeak NG de contingência | Oferecida pelo instalador |
+| Leitura de tela | Tesseract, idiomas por e eng | Oferecida e validada pelo instalador |
+| Visão computacional | Pillow, dbus-next, FFmpeg, portal Wayland ou ImageMagick/X11, Moondream ou Gemma | Extra vision e modelo visual autorizado; portal/compositor depende do sistema |
+| Mapas | pmtiles | Extra maps na instalação guiada e nas atualizações |
+| Sandbox / integrações externas | Docker, executáveis de processamento de arquivos e inspeção estática compatíveis | Opcionais; instalação/configuração independente e verificação por capacidade |
+
+O Tesseract não interpreta objetos: extrai texto em português e inglês. No ensaio isolado físico de 28/11/2026, a captura foi lida em 1,32 s; o Moondream demorou 42,67 s e apresentou imprecisões. Isso não constitui homologação integral da RC5 nem garantia de tempo em outro hardware.
+
+Para reparar OCR no Ubuntu, caso a etapa opcional tenha sido recusada:
+
+```bash
+sudo apt install tesseract-ocr tesseract-ocr-por tesseract-ocr-eng
+tesseract --list-langs
+```
+
+O diagnóstico visual `--vision-check` indica a presença do executável OCR; a lista de idiomas confirma os pacotes necessários. Para reparar Piper, execute no Python do ambiente gerenciado ativo: `python -m pip install "piper-tts>=1.3,<2"` (não no Python global). O instalador também verifica os arquivos do modelo Faber e testa a importação de Piper e ONNX Runtime após a instalação. Um motor ausente é sinalizado, sem declarar a funcionalidade pronta.
+
+**Portabilidade Linux:** Ubuntu reconhecido é o alvo atual do instalador automático. Debian, Fedora, Arch e outras distribuições devem usar `--check` para inventário e instalar os equivalentes de sistema pelo seu gerenciador de pacotes, conforme as versões e a arquitetura disponíveis. A presença de Python >=3.12, ambiente gráfico, PostgreSQL, Ollama e dependências não equivale a homologação. Não executar apt em distribuições não reconhecidas; não há garantia de instalação automática universal. Hardware, drivers, portal, permissões e disponibilidade de wheels exigem testes específicos. Não habilitar serviços no boot sem autorização; não remover modelos, dados ou pacotes de outras aplicações.
 
 ## v0.9.21-rc.4 — perguntas consecutivas em 4 GB
 

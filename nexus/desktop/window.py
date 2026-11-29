@@ -193,7 +193,7 @@ class DesktopWindow:
         self._permission_dialog: PermissionDialog | None = None
         self._workers: list[Thread] = []
 
-        root.title(f"Nexus Core {settings.version} — Conversa local")
+        root.title(f"NEXUS CORE {settings.version} — Conversa local")
         root.geometry(
             self._saved_preferences.geometry
             if self._saved_preferences is not None else "980x720"
@@ -1630,7 +1630,7 @@ class DesktopWindow:
         consent = self.messagebox.askyesno(
             "Nexus Core — autorização visual",
             f"Autorizar UMA captura/leitura de {label} e enviar esta imagem "
-            "somente ao Ollama local para responder sua pergunta?\n\n"
+            "somente ao OCR ou Ollama local para responder sua pergunta?\n\n"
             "A imagem pode conter dados privados. Nenhum acesso contínuo "
             "será iniciado. Esta autorização vale apenas para esta análise.",
             parent=self.root,
@@ -1655,7 +1655,7 @@ class DesktopWindow:
             self.recognizer.stop()
         if self._speaking:
             self._stop_speaking()
-        self.status.configure(text="Analisando imagem no Ollama local…")
+        self.status.configure(text="Analisando imagem localmente…")
         self._append("Você", f"[Visão autorizada: {label}] {question}", "user")
         self._start_worker(self._analyze_vision, source, selection, question)
 
@@ -1740,7 +1740,13 @@ class DesktopWindow:
             # Only user-authorized captures reach the GUI preview queue.
             # No image is retained in the conversation history.
             self._camera_frames.put((source, image))
-            result = self._describe_authorized_image(service, image, question)
+            if isinstance(service, LocalVision) and source in ("window", "display", "screen"):
+                result = service.describe_screen(
+                    image, question=question,
+                    is_cancelled=lambda: self._cancel_requested or self._closing,
+                )
+            else:
+                result = self._describe_authorized_image(service, image, question)
             if not isinstance(result, dict) or not isinstance(
                 result.get("description"), str
             ) or not result["description"].strip():

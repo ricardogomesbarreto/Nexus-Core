@@ -294,7 +294,7 @@ def _install_staged_locked(home: Path, *, current_version: str) -> str | None:
     release = pending_release(home)
     if release is None or version_tuple(release.version) <= version_tuple(current_version):
         return None
-    _checked_current(home)
+    previous = _checked_current(home)
     versions = _private_directory(home / "versions")
     target = versions / ("v" + release.version)
     if target.exists() or target.is_symlink():
@@ -311,10 +311,18 @@ def _install_staged_locked(home: Path, *, current_version: str) -> str | None:
         subprocess.run(
             [str(python), "-m", "pip", "install", "--disable-pip-version-check",
              "--no-input", "--retries", "1", "--timeout", "15",
-             str(wheel) + "[voice,vision]"],
+             str(wheel) + "[voice,vision,maps]"],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, timeout=300, check=True,
         )
+        # A user who installed Piper should retain the neural voice after updates.
+        if (previous / "bin" / "piper").is_file():
+            subprocess.run(
+                [str(python), "-m", "pip", "install", "--disable-pip-version-check",
+                 "--no-input", "--retries", "1", "--timeout", "15", "piper-tts>=1.3,<2"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, timeout=300, check=True,
+            )
         # Smoke-check the new venv while the prior version is still selected.
         verify_installed_runtime(python, release.version)
         _switch_current(home, target)
