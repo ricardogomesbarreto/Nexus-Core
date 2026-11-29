@@ -505,19 +505,19 @@ def test_live_frame_validates_image_and_rejects_black():
     assert service.prepare_camera_frame(image_bytes()).startswith(bytes([137]) + b"PNG")
 
 
-def test_moondream_native_retry_preserves_exact_image_question_and_budget(monkeypatch):
+def test_moondream_native_first_then_chat_preserves_exact_image_and_budget(monkeypatch):
     monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
     monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
 
     class Native(Transport):
         def chat_stream(self, *, payload, timeout, on_partial, is_cancelled):
             self.original = payload
-            return {"done": True, "message": {"content": ""}}
+            self.remaining = timeout
+            return {"done": True, "message": {"content": "Red."}}
 
         def generate_stream(self, *, payload, timeout, on_partial, is_cancelled):
             self.native = payload
-            self.remaining = timeout
-            return {"done": True, "message": {"content": "Red."}}
+            return {"done": True, "message": {"content": ""}}
 
     transport = Native({})
     service = LocalVision(Settings(), transport=transport)
@@ -526,10 +526,31 @@ def test_moondream_native_retry_preserves_exact_image_question_and_budget(monkey
     assert result["description"] == "Red."
     assert transport.native["prompt"] == transport.original["messages"][0]["content"]
     assert transport.native["images"] == transport.original["messages"][0]["images"]
-    assert transport.native["options"] == transport.original["options"]
+    assert transport.native["options"]["temperature"] == 0
+    assert {k:v for k,v in transport.native["options"].items() if k != "temperature"} == {
+        k:v for k,v in transport.original["options"].items() if k != "temperature"}
     assert transport.native["keep_alive"] == transport.original["keep_alive"]
     assert 0 < transport.remaining <= service.settings.local_model_timeout
     assert not transport.calls
+
+
+def test_native_retry_waits_for_memory_without_bypassing_guard(monkeypatch):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    values = iter([3000, 1200, 3000])
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: next(values)))
+    waits = []
+    monkeypatch.setattr("nexus.vision.local.sleep", lambda seconds: waits.append(seconds))
+    class Native(Transport):
+        def model_size(self, model):
+            return 1658 * 1024**2
+        def generate_stream(self, **kwargs):
+            return {"done": True, "message": {"content": ""}}
+        def chat_stream(self, **kwargs):
+            return {"done": True, "message": {"content": "Red."}}
+    service = LocalVision(Settings(), transport=Native({}))
+    assert service.describe(image_bytes(), model="moondream:latest",
+                            is_cancelled=lambda: False)["description"] == "Red."
+    assert len(waits) == 1 and 0 < waits[0] <= 0.2
 
 
 def test_native_generate_stream_normalizes_frames_and_checks_cancel():
