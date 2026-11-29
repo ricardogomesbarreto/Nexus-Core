@@ -570,7 +570,7 @@ class LocalVision:
                     on_partial=lambda _text: None, is_cancelled=is_cancelled,
                 )
                 # Moondream can return a terminal empty streamed response.
-                # A single nonstreaming retry preserves the original image,
+                # A single native-template retry preserves the original image,
                 # question and model, and shares the original time budget.
                 if (model_name.startswith("moondream:")
                         and isinstance(response, dict) and response.get("done") is True
@@ -583,7 +583,23 @@ class LocalVision:
                     remaining = deadline - monotonic()
                     if remaining <= 0:
                         raise OllamaTimeoutError("tempo limite visual")
-                    response = self.transport.chat(payload=payload, timeout=remaining)
+                    generate = getattr(self.transport, "generate_stream", None)
+                    if callable(generate):
+                        # The registry's Moondream template is Question/Answer,
+                        # and /api/generate accepts images at the top level.
+                        # Keep the exact authorized question and pixels.
+                        native = {
+                            "model": model_name,
+                            "prompt": prompt,
+                            "images": payload["messages"][0]["images"],
+                            "options": options,
+                            "keep_alive": payload["keep_alive"],
+                        }
+                        response = generate(payload=native, timeout=remaining,
+                                            on_partial=lambda _text: None,
+                                            is_cancelled=is_cancelled)
+                    else:
+                        response = self.transport.chat(payload=payload, timeout=remaining)
             else:
                 response = self.transport.chat(
                     payload=payload, timeout=self.settings.local_model_timeout
