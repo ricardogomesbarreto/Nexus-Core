@@ -730,6 +730,16 @@ def main(argv: list[str] | None = None) -> int:
               "em outras distribuições use --check. Nada foi instalado.", file=sys.stderr)
         return 2
     print(f"NEXUS CORE — instalação guiada para Ubuntu {profile.release}.")
+    from nexus.platforms.hardware import hardware_report
+    try:
+        hardware = hardware_report()
+    except ValueError:
+        print("Perfil de recursos inválido. Configure NEXUS_RESOURCE_PROFILE como auto, eco ou balanced.")
+        return 2
+    print(f"RAM efetiva: {hardware['effective_ram_mib']} MiB; "
+          f"perfil: {hardware['active_profile']}; CPUs lógicas: {hardware['logical_cpus']}")
+    for warning in hardware["warnings"]:
+        print("Atenção: " + warning)
     if not install_system_packages():
         print("Instalação interrompida: requisitos do Ubuntu ainda ausentes.", file=sys.stderr)
         return 2
