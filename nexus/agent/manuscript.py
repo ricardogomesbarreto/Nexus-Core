@@ -95,9 +95,14 @@ class Manuscripts:
 
 def preview_section(kind, material, provider=None):
     """Generate one bounded section for explicit human review; never save it."""
-    from nexus.agent.writing import writing_request, validate_revision
+    from nexus.agent.writing import writing_request, validate_revision, conservative_revision
     from nexus.models.contracts import ModelResponse
-    request = writing_request(kind, material)
+    request = writing_request(kind, material.strip())
+    if kind == "revisar" and provider is None:
+        local = conservative_revision(material)
+        if local is not None:
+            return {"text": local, "partial": False, "saved": False,
+                    "model": "local-rule", "method": "conservative_revision"}
     if provider is None:
         from nexus.config.settings import settings
         from nexus.models.ollama_provider import OllamaProvider
@@ -158,7 +163,11 @@ def main():
         else:
             result = store.export(args.project, args.name)
         print(json.dumps({"path": result}, ensure_ascii=False))
-    except (OSError, ValueError, ModelError) as exc:
+    except ValueError as exc:
+        if args.action == "preview" and args.kind == "revisar":
+            parser.exit(1, "Revisão não concluída: verifique contexto, elementos protegidos ou truncamento. Original preservado.\n")
+        parser.exit(1, "Operação não concluída: ValueError\n")
+    except (OSError, ModelError) as exc:
         parser.exit(1, "Operação não concluída: " + type(exc).__name__ + "\n")
 
 
