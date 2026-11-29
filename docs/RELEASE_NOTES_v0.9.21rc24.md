@@ -1,0 +1,7 @@
+# NEXUS CORE 0.9.21rc24 — preservação de literais e resolução nativa
+
+RC23 física: revisão rejeitada por protected_literals em 10,267 s; artigo completo em 16,471 s; webcam 1280x720 nativa, PNG ampliado 1536x864. PSM 11 reconheceu NEXUS coRE parcialmente em 0,374 s; PSM 6/7/13 inferiores nesta foto. Não há controles V4L2 de foco anunciados. MJPEG 720p/30 fps e YUYV 720p/10 fps anunciados; não foi realizada comparação física de formatos. RAM disponível 2,5 GiB, swap 3,7/4 GiB após parada.
+
+RC23 CI 46310210280: 1981 testes aprovados; desktop 16 completos/4 cancelados, medianas 6,743 s/10,823 s, UI 46 ms; falha de revisão protegida (40 tokens), oom_kill 0. CI visual isolada 46310210270: 5/5 imagens, tempos 6,103/5,203/6,276/8,780/8,979 s, oom_kill 0. Segunda execução visual aprovada, não substitui ensaio integrado ou físico.
+
+RC24: substitui literais protegidos por marcadores distintos em revisão, restaura somente marcadores válidos e ordenados, rejeita perdas/duplicação/reordenação e mantém verificação de literais; resposta sem marcadores só aceita se passar validação original. Ajusta números para não incorporar pontuação final da frase. Não é verificação semântica de todos os fatos. Teste real mantém os dois casos de revisão. Captura OCR limita escala sem ampliar pixels nativos, usa imagem RGB e PSM11 em vez de contraste/PSM6. Comando FFmpeg isolado com fonte 720p comprovou saída 1280x720; novo teste integrado reproduz isso. Não força formato de câmera; comparação MJPEG/YUYV ainda física. Testes novos, CI pendente, gate #128 aberto.

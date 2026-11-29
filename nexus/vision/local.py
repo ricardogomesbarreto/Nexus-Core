@@ -309,7 +309,8 @@ class LocalVision:
                 "-f", "video4linux2", "-i", f"/dev/video{index}",
                 "-filter_threads", "1",
                 "-vf", (r"select=gte(n\,8)," +
-                        f"scale={edge}:{edge}:"
+                        (f"scale=w='min(iw,{edge})':h='min(ih,{edge})':" if preserve_text
+                         else f"scale={edge}:{edge}:") +
                         "force_original_aspect_ratio=decrease:force_divisible_by=2"),
                 "-frames:v", "1", "-threads", "1", "-f", "image2pipe", "-vcodec", "png", "pipe:1",
             ], max_edge=edge)
@@ -487,17 +488,10 @@ class LocalVision:
         binary = shutil.which("tesseract")
         if binary:
             normalized = self._normalize_image(image, max_edge=self.MODEL_IMAGE_EDGE)
-            if camera_text:
-                from PIL import Image, ImageOps
-                with Image.open(io.BytesIO(normalized)) as photo:
-                    gray = ImageOps.autocontrast(photo.convert("L"), cutoff=1)
-                    output = io.BytesIO()
-                    gray.save(output, "PNG")
-                    normalized = output.getvalue()
             check_cancelled()
             try:
                 result = self._run_ocr(
-                    [binary, "stdin", "stdout", "-l", "por+eng", "--psm", "6" if camera_text else "11"],
+                    [binary, "stdin", "stdout", "-l", "por+eng", "--psm", "11"],
                     normalized, is_cancelled,
                 )
             except (OSError, subprocess.TimeoutExpired):
@@ -518,7 +512,7 @@ class LocalVision:
         return None
 
     def describe_camera_text(self, image: bytes, *, is_cancelled=None) -> dict:
-        """Explicit photo transcription, tuned for a sheet with a block of text."""
+        """Explicit photo transcription with sparse-text segmentation."""
         return self._screen_ocr(image, explicit=True, camera_text=True,
                                 is_cancelled=is_cancelled)
 
