@@ -1541,6 +1541,10 @@ class DesktopWindow:
             if self._cancel_requested or self._closing:
                 raise VisionError("Análise cancelada.")
             service = self.vision if self.vision is not None else LocalVision(settings)
+            if isinstance(service, LocalVision):
+                frame = service.prepare_camera_frame(frame)
+                if self._cancel_requested or self._closing:
+                    raise VisionError("Análise cancelada.")
             result = self._describe_authorized_image(service, frame, question)
             description = result.get("description") if isinstance(result, dict) else None
             if not isinstance(description, str) or not description.strip():
