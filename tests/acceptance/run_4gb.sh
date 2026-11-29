@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # For the disposable acceptance image only.
 set -euo pipefail
+# Retain resource evidence even if a later model fails.
+trap 'cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat || true' EXIT
 limit=$(cat /sys/fs/cgroup/memory.max)
 (( limit >= 3999995904 && limit <= 4000004096 ))
 test "$(cat /sys/fs/cgroup/memory.swap.max)" = 0
