@@ -409,3 +409,49 @@ def test_cancelled_ocr_never_falls_back_to_ollama(monkeypatch):
     with pytest.raises(VisionError, match="Análise cancelada"):
         service.describe_screen(image_bytes(), is_cancelled=lambda: False)
     assert not transport.calls
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+def test_visual_stream_closes_response_and_preserves_image(monkeypatch, cancel):
+    import json
+    from nexus.models.ollama_transport import OllamaTransport
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "balanced")
+    monkeypatch.delenv("NEXUS_VISION_MODEL", raising=False)
+    state = {"cancelled": False}
+    requests = []
+
+    class Frames:
+        closed = False
+        reads = 0
+        def __enter__(self):
+            return self
+        def __exit__(self, *_):
+            self.closed = True
+        def readline(self, size):
+            self.reads += 1
+            if self.reads == 1:
+                frame = {"message": {"content": "Uma"}, "done": False}
+            else:
+                state["cancelled"] = cancel
+                frame = {"message": {"content": " janela."}, "done": True}
+            return (json.dumps(frame).encode() + b"\n")[:size]
+
+    frames = Frames()
+    def opener(request, *, timeout):
+        requests.append(json.loads(request.data))
+        return frames
+
+    transport = OllamaTransport(opener=opener)
+    monkeypatch.setattr(transport, "list_models", lambda: ["gemma3:4b"])
+    service = LocalVision(Settings(), transport=transport)
+    if cancel:
+        with pytest.raises(VisionError, match="Análise cancelada"):
+            service.describe(image_bytes(), is_cancelled=lambda: state["cancelled"])
+    else:
+        result = service.describe(image_bytes(), is_cancelled=lambda: state["cancelled"])
+        assert result["description"] == "Uma janela."
+    assert frames.closed
+    assert len(requests) == 1
+    assert requests[0]["stream"] is True
+    assert "tools" not in requests[0]
+    assert base64.b64decode(requests[0]["messages"][0]["images"][0]).startswith(bytes([137]) + b"PNG")
