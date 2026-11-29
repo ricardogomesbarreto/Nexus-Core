@@ -363,7 +363,7 @@ class LocalVision:
                 return self.validate_model(alternatives[0])
         raise VisionError(
             f"Modelo visual '{candidate}' não está instalado no Ollama local. "
-            f"Instale um modelo compatível (perfil atual: {preferred}) ou ajuste a seleção. "
+            f"Instale um modelo compatível: ollama pull {preferred}. Ou ajuste a seleção. "
             "A imagem não foi enviada a outro serviço."
         )
 
