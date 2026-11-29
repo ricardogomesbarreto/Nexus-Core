@@ -118,3 +118,14 @@ def test_local_vision_rejects_missing_image_format(tmp_path):
     invalid.write_bytes(sample())
     with pytest.raises(VisionInputError):
         service.image_from_file(invalid)
+
+
+def test_ocr_file_preserves_detail_with_bounded_resolution(tmp_path, monkeypatch):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    service, home = make_vision(tmp_path)
+    picture = home / "ocr.png"
+    picture.write_bytes(sample(width=1800, height=1200))
+    data = service.image_from_file(picture, preserve_text=True)
+    with Image.open(io.BytesIO(data)) as normalized:
+        assert max(normalized.size) == service.MODEL_IMAGE_EDGE
+        assert normalized.info == {}

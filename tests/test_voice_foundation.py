@@ -81,3 +81,17 @@ def test_explicit_microphone_test_reports_signal_without_audio(monkeypatch):
     assert result["backend"] == "alsa"
     assert result["signal_detected"] is True
     assert "audio" not in result
+
+
+def test_neural_backend_diagnostic_without_espeak(monkeypatch, tmp_path):
+    from nexus.voice.local import LocalSpeaker
+    monkeypatch.setattr(LocalSpeaker, "neural_voice_ready", classmethod(lambda cls: True))
+    monkeypatch.setattr(LocalSpeaker, "female_voice_ready", staticmethod(lambda: False))
+    monkeypatch.setattr(diagnostics.shutil, "which",
+                        lambda name: "/usr/bin/pw-play" if name == "pw-play" else None)
+    result = diagnostics.inspect_voice(tmp_path)
+    assert result["speech_ready_to_try"]
+    assert result["neural_masculine_ready_to_try"]
+    assert result["masculine_backend"] == "piper"
+    assert not result["checks"]["espeak_ng"]
+    assert not result["speaker_tested"]

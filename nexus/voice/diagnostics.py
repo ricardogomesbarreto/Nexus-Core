@@ -20,20 +20,26 @@ def inspect_voice(model_path: str | Path | None = None) -> dict:
     except (ImportError, ValueError):
         vosk_installed = False
     ready_input = bool(stt_binary and vosk_installed and model.is_dir())
-    ready_output = bool(tts_binary)
+    player_ready = bool(shutil.which("pw-play") or shutil.which("aplay"))
+    neural_ready = LocalSpeaker.neural_voice_ready()
+    female_ready = LocalSpeaker.female_voice_ready()
+    ready_output = bool(tts_binary or (player_ready and (neural_ready or female_ready)))
     return {
         "mode": "offline",
         "microphone_tested": False,
         "speaker_tested": False,
         "recognition_ready_to_try": ready_input,
         "speech_ready_to_try": ready_output,
-        "neural_masculine_ready_to_try": LocalSpeaker.neural_voice_ready(),
-        "rhvoice_feminine_ready_to_try": LocalSpeaker.female_voice_ready(),
+        "neural_masculine_ready_to_try": neural_ready and player_ready,
+        "masculine_backend": ("piper" if neural_ready and player_ready else
+                              "espeak-ng" if not neural_ready and tts_binary else "unavailable"),
+        "local_audio_player_available": player_ready,
+        "rhvoice_feminine_ready_to_try": female_ready and player_ready,
         "checks": {
             "alsa_arecord": bool(stt_binary),
             "vosk_python": vosk_installed,
             "vosk_local_model": model.is_dir(),
-            "espeak_ng": ready_output,
+            "espeak_ng": bool(tts_binary),
         },
         "notice": (
             "Diagnóstico não abre microfone ou alto-falante. "

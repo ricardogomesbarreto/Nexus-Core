@@ -1724,7 +1724,10 @@ class DesktopWindow:
                 raise VisionError("Análise cancelada.")
             service = self.vision if self.vision is not None else LocalVision(settings)
             if source == "file":
-                image = service.image_from_file(selection)
+                if isinstance(service, LocalVision) and service.requests_text(question):
+                    image = service.image_from_file(selection, preserve_text=True)
+                else:
+                    image = service.image_from_file(selection)
             elif source == "camera":
                 image = service.camera(selection)
             elif source == "window":

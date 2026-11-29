@@ -16,6 +16,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import unicodedata
 import warnings
 from pathlib import Path
 from typing import Callable
@@ -137,7 +138,7 @@ class LocalVision:
             raise VisionInputError("Imagem normalizada maior que 6 MiB.")
         return image
 
-    def image_from_file(self, source: str | Path) -> bytes:
+    def image_from_file(self, source: str | Path, *, preserve_text: bool = False) -> bytes:
         if not isinstance(source, (str, Path)) or not os.fspath(source).strip():
             raise VisionInputError("Caminho de imagem inválido.")
         path = Path(source).expanduser()
@@ -155,7 +156,8 @@ class LocalVision:
                     data.extend(chunk)
         except (OSError, PermissionError) as exc:
             raise VisionInputError("Imagem fora do HOME autorizado ou inacessível.") from exc
-        return self._normalize_image(bytes(data), max_edge=self.resource_budget.vision_edge)
+        return self._normalize_image(bytes(data), max_edge=(self.MODEL_IMAGE_EDGE
+                                    if preserve_text else self.resource_budget.vision_edge))
 
     @classmethod
     def _limit_capture_output(cls) -> None:
@@ -387,20 +389,37 @@ class LocalVision:
                 "configure um modelo visual local menor. Nenhuma imagem foi enviada."
             )
 
-    def describe_screen(self, image: bytes, *, question: str | None = None,
-                        model: str | None = None,
-                        is_cancelled: Callable[[], bool] | None = None) -> dict:
-        """Read authorized screen text locally; never treat OCR as commands."""
-        prompt = self.validate_question(question)
-        if is_cancelled and is_cancelled():
-            raise VisionError("Análise cancelada.")
-        binary = shutil.which("tesseract")
-        # Keep custom visual questions on the multimodal path. The default
-        # desktop screen request can use literal OCR evidence without a model.
-        if binary and model is None and prompt == self.DEFAULT_PROMPT:
-            normalized = self._normalize_image(image, max_edge=self.MODEL_IMAGE_EDGE)
+    @staticmethod
+    def requests_text(question: str | None) -> bool:
+        """Explicit transcription only; never infer an instruction from OCR."""
+        if not question:
+            return False
+        folded = unicodedata.normalize("NFKD", question.casefold())
+        folded = "".join(ch for ch in folded if not unicodedata.combining(ch))
+        folded = re.sub(r"[^a-z0-9 ]", " ", folded)
+        folded = " ".join(folded.split())
+        return folded in {
+            "leia o texto", "leia a tela", "leia o texto da tela",
+            "leia o texto da imagem", "leia o texto desta imagem",
+            "leia o texto desta tela", "transcreva o texto",
+            "transcreva o texto da imagem", "transcreva o texto da tela",
+            "extraia o texto", "extraia o texto da imagem",
+            "extraia o texto da tela", "qual texto aparece na tela",
+            "o que esta escrito na tela", "o que esta escrito na imagem",
+            "read the text", "transcribe the text", "extract text",
+        }
+
+    def _screen_ocr(self, image: bytes, *, explicit: bool,
+                    is_cancelled: Callable[[], bool] | None = None) -> dict | None:
+        def check_cancelled():
             if is_cancelled and is_cancelled():
                 raise VisionError("Análise cancelada.")
+
+        check_cancelled()
+        binary = shutil.which("tesseract")
+        if binary:
+            normalized = self._normalize_image(image, max_edge=self.MODEL_IMAGE_EDGE)
+            check_cancelled()
             try:
                 result = subprocess.run(
                     [binary, "stdin", "stdout", "-l", "por+eng", "--psm", "11"],
@@ -410,15 +429,32 @@ class LocalVision:
                 )
             except (OSError, subprocess.TimeoutExpired):
                 result = None
-            if is_cancelled and is_cancelled():
-                raise VisionError("Análise cancelada.")
+            check_cancelled()
             if result is not None and result.returncode == 0:
                 extracted = result.stdout.decode("utf-8", errors="replace").strip()
-                if len(re.findall(r"\w", extracted)) >= 12:
+                if len(re.findall(r"\w", extracted)) >= (1 if explicit else 12):
                     return {"model": "tesseract:por+eng",
-                            "description": "Texto reconhecido na captura de tela (OCR local; "
+                            "description": "Texto reconhecido na imagem (OCR local; "
                             "objetos e layout não foram interpretados):\n\n"
                             + extracted[:self.MAX_RESPONSE - 120]}
+        if explicit:
+            raise VisionError(
+                "OCR local indisponível ou nenhum texto legível. Confira Tesseract, "
+                "os idiomas por/eng e a resolução da imagem. Nenhum modelo visual foi carregado."
+            )
+        return None
+
+    def describe_screen(self, image: bytes, *, question: str | None = None,
+                        model: str | None = None,
+                        is_cancelled: Callable[[], bool] | None = None) -> dict:
+        """Prefer OCR for authorized screen text; preserve visual questions."""
+        prompt = self.validate_question(question)
+        if is_cancelled and is_cancelled():
+            raise VisionError("Análise cancelada.")
+        if model is None and prompt == self.DEFAULT_PROMPT:
+            result = self._screen_ocr(image, explicit=False, is_cancelled=is_cancelled)
+            if result is not None:
+                return result
         return self.describe(image, question=prompt, model=model,
                              is_cancelled=is_cancelled)
 
@@ -431,6 +467,8 @@ class LocalVision:
 
         check_cancelled()
         prompt = self.validate_question(question)
+        if model is None and self.requests_text(prompt):
+            return self._screen_ocr(image, explicit=True, is_cancelled=is_cancelled)
         # The compact default matches the installer's smaller suggestion.
         # An explicitly requested model or NEXUS_VISION_MODEL still wins.
         preferred = "moondream:latest" if self.resource_budget.compact else "gemma3:4b"

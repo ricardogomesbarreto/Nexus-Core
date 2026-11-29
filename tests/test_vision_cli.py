@@ -63,7 +63,7 @@ def test_image_analysis_is_opt_in_and_uses_no_agent(monkeypatch, capsys):
                 "--vision-question", "Descreva"])
     assert calls == [
         "init", ("file", "/home/me/photo.png"),
-        ("describe", b"image", "Descreva", "gemma3:4b"),
+        ("describe", b"image", "Descreva", None),
     ]
     assert json.loads(capsys.readouterr().out)["description"] == "Imagem recebida."
 
@@ -127,3 +127,18 @@ def test_camera_test_failure_returns_diagnostic_json_not_image(monkeypatch, caps
     assert result["status"] == "error"
     assert "ocupada" in result["message"]
     assert result["ollama_used"] is False
+
+
+def test_cli_screen_uses_ocr_route_without_explicit_model(monkeypatch, capsys):
+    from nexus.vision import cli as visual
+    from nexus.vision.local import LocalVision
+    from types import SimpleNamespace
+    monkeypatch.setattr(LocalVision, "screen", lambda self: b"authorized-image")
+    monkeypatch.setattr(LocalVision, "describe_screen", lambda self, image, **kw:
+                        {"model": "tesseract:por+eng", "description": "Texto local"})
+    monkeypatch.setattr(LocalVision, "describe", lambda *a, **kw: pytest.fail("wrong route"))
+    args = SimpleNamespace(vision_check=False, camera_list=False, camera_test=None,
+                           vision_image=None, vision_screen=True, vision_camera=None,
+                           vision_question=None, vision_model=None)
+    assert visual.execute_vision(args) == 0
+    assert json.loads(capsys.readouterr().out)["model"] == "tesseract:por+eng"
