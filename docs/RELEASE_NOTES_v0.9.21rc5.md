@@ -7,7 +7,7 @@
 - Título da janela NEXUS CORE.
 
 ## Ubuntu
-Instale OCR opcional com `sudo apt install tesseract-ocr tesseract-ocr-por tesseract-ocr-eng`. Caso Piper esteja ausente, instale `piper-tts>=1.3,<2` no ambiente ativo, com o modelo Faber e seu JSON já configurados.
+O instalador guiado oferece e verifica Tesseract com português e inglês; se essa etapa for dispensada, instale OCR opcional com `sudo apt install tesseract-ocr tesseract-ocr-por tesseract-ocr-eng`. Caso Piper esteja ausente, instale `piper-tts>=1.3,<2` no ambiente ativo, com o modelo Faber e seu JSON já configurados.
 
 ## Aceitação pendente
 CI da candidata, execução real em Wayland, qualidade perceptiva da voz, reconhecimento de tela e medição de pico de RAM em 4 GB. Não é uma versão estável.
