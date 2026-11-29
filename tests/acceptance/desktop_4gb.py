@@ -28,7 +28,12 @@ def main():
                    "Como o som se propaga?", "Como funciona um termômetro?",
                    "Por que vemos um arco-íris?", "Como uma planta absorve água?",
                    "O que causa as marés?", "Como se formam as ondas do mar?"]
-        cancelled_turns = {2, 6}
+        prompts += ["O que é energia solar?", "Como funciona uma bateria?",
+                    "Explique em detalhes o ciclo da água.", "O que é fotossíntese?",
+                    "Por que os metais conduzem eletricidade?", "Como funciona uma bússola?",
+                    "Por que o gelo flutua?", "O que são placas tectônicas?",
+                    "O que é pressão atmosférica?", "Como funcionam os eclipses?"]
+        cancelled_turns = {2, 6, 12, 16}
         cpu_file = Path("/sys/fs/cgroup/cpu.stat")
         def cpu_seconds():
             stats = dict(line.split() for line in cpu_file.read_text().splitlines())
@@ -81,7 +86,7 @@ def main():
                 assert first < 30 and now-start < 90, "Text performance budget exceeded"
             assert max_tick < 0.5, "Desktop event loop stalled"
         assert warm_turns, "The short reuse window was never exercised"
-        assert len(completed_metrics) == 8
+        assert len(completed_metrics) == 16
         print(json.dumps({"benchmark": "desktop_text", "completed": len(completed_metrics),
                           "cancelled": len(cancelled_turns),
                           "first_median_s": round(statistics.median(m[0] for m in completed_metrics), 3),

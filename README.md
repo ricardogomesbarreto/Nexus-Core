@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc8; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc8-722F37">
+  <img alt="Código v0.9.21rc9; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc9-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## v0.9.21-rc.9 — estabilidade prolongada e síntese neural
+
+O roteiro de aceitação amplia o ensaio de 4 GB para vinte solicitações com quatro cancelamentos, e inclui três sínteses reais Piper/Faber após descarregamento do modelo textual, validação de WAV não silencioso e métricas de tempo, CPU e RSS. A RC8 passou em 1.924 testes, com pico de 3,32 GB, mediana de 4,252 s até o primeiro texto e OCR integrado de 0,214 s. [Notas da RC9](docs/RELEASE_NOTES_v0.9.21rc9.md). CI da RC9 e aceite físico pendentes; o reprodutor de teste não certifica áudio físico nem naturalidade.
 
 ## v0.9.21-rc.8 — testes de desempenho reproduzíveis
 
