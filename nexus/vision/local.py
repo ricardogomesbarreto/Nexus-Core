@@ -294,12 +294,13 @@ class LocalVision:
             _low, high = sample.getextrema()
             return mean < 10 and high < 28
 
-    def camera(self, index: int) -> bytes:
+    def camera(self, index: int, *, preserve_text: bool = False) -> bytes:
         if type(index) is not int or not 0 <= index <= self.MAX_CAMERA_INDEX:
             raise VisionInputError("Câmera deve ter índice de 0 a 255.")
         binary = shutil.which("ffmpeg")
         if not binary:
             raise VisionError("Captura de câmera exige FFmpeg.")
+        edge = self.MODEL_IMAGE_EDGE if preserve_text else self.resource_budget.vision_edge
         try:
             # Let the webcam settle its automatic exposure; only the later
             # frame is retained. No continuous preview or disk recording.
@@ -308,10 +309,10 @@ class LocalVision:
                 "-f", "video4linux2", "-i", f"/dev/video{index}",
                 "-filter_threads", "1",
                 "-vf", (r"select=gte(n\,8)," +
-                        f"scale={self.resource_budget.vision_edge}:{self.resource_budget.vision_edge}:"
+                        f"scale={edge}:{edge}:"
                         "force_original_aspect_ratio=decrease:force_divisible_by=2"),
                 "-frames:v", "1", "-threads", "1", "-f", "image2pipe", "-vcodec", "png", "pipe:1",
-            ], max_edge=self.resource_budget.vision_edge)
+            ], max_edge=edge)
             if self._camera_frame_is_dark(image):
                 raise VisionError(
                     f"A câmera {index} retornou uma imagem praticamente preta. "
@@ -327,9 +328,9 @@ class LocalVision:
                 "Verifique permissões, se ela está em uso e o formato V4L2."
             ) from exc
 
-    def prepare_camera_frame(self, image: bytes) -> bytes:
+    def prepare_camera_frame(self, image: bytes, *, preserve_text: bool = False) -> bytes:
         """Validate an authorized live JPEG before allowing visual inference."""
-        normalized = self._normalize_image(image, max_edge=self.resource_budget.vision_edge)
+        normalized = self._normalize_image(image, max_edge=(self.MODEL_IMAGE_EDGE if preserve_text else self.resource_budget.vision_edge))
         if self._camera_frame_is_dark(normalized):
             raise VisionError(
                 "A câmera retornou uma imagem praticamente preta. "
@@ -672,8 +673,9 @@ class LocalVision:
                 f"O modelo visual não retornou descrição. Modelo: {model_name}; "
                 f"motivo: {reason}; tokens gerados: {count}."
             )
-        if len(answer) > self.MAX_RESPONSE:
-            answer = answer[:self.MAX_RESPONSE]
+        if response.get("done_reason") == "length" or len(answer) > self.MAX_RESPONSE:
+            suffix = "\n\n[Descrição parcial: limite de geração atingido. Faça uma pergunta mais específica.]"
+            answer = answer[:self.MAX_RESPONSE - len(suffix)] + suffix
         return {"model": model_name, "description": answer}
 
 
