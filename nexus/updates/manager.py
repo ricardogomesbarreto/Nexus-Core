@@ -311,7 +311,7 @@ def _install_staged_locked(home: Path, *, current_version: str) -> str | None:
         subprocess.run(
             [str(python), "-m", "pip", "install", "--disable-pip-version-check",
              "--no-input", "--retries", "1", "--timeout", "15",
-             str(wheel) + "[voice,vision]"],
+             str(wheel) + "[voice,vision,maps]"],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, timeout=300, check=True,
         )
