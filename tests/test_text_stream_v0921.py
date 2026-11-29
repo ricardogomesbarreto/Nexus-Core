@@ -177,3 +177,20 @@ def test_stream_coalesces_bursts_and_flushes_pending_text(monkeypatch):
     )
     assert previews == ["A", "ABC", "ABCD"]
     assert result["message"]["content"] == "ABCD"
+
+
+def test_transport_prefers_cancel_over_eof_after_read():
+    cancelled = False
+    class Interrupted(Frames):
+        def readline(self, size):
+            nonlocal cancelled
+            cancelled = True
+            return b""
+
+    response = Interrupted([])
+    with pytest.raises(OllamaCancelledError):
+        OllamaTransport(opener=lambda *a, **k: response).chat_stream(
+            payload={}, timeout=2, on_partial=lambda _: pytest.fail("partial"),
+            is_cancelled=lambda: cancelled,
+        )
+    assert response.closed
