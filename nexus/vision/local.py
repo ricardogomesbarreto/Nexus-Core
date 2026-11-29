@@ -19,6 +19,7 @@ import tempfile
 import unicodedata
 import warnings
 from pathlib import Path
+from time import monotonic
 from typing import Callable
 
 from nexus.config.settings import Settings
@@ -423,6 +424,41 @@ class LocalVision:
             "read the text", "transcribe the text", "extract text",
         }
 
+    @staticmethod
+    def _run_ocr(command: list[str], image: bytes,
+                 is_cancelled: Callable[[], bool] | None) -> subprocess.CompletedProcess:
+        """Run local OCR with bounded time and cooperative cancellation."""
+        env = {**os.environ, "OMP_THREAD_LIMIT": "1"}
+        if is_cancelled is None:
+            return subprocess.run(command, input=image, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL, timeout=12,
+                                  check=False, env=env)
+        if is_cancelled():
+            raise VisionError("Análise cancelada.")
+        with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, env=env) as process:
+            deadline = monotonic() + 12
+            pending = image
+            try:
+                while True:
+                    if is_cancelled():
+                        raise VisionError("Análise cancelada.")
+                    remaining = deadline - monotonic()
+                    if remaining <= 0:
+                        raise subprocess.TimeoutExpired(command, 12)
+                    try:
+                        output, _ = process.communicate(input=pending, timeout=min(0.2, remaining))
+                    except subprocess.TimeoutExpired:
+                        pending = None
+                        continue
+                    if is_cancelled():
+                        raise VisionError("Análise cancelada.")
+                    return subprocess.CompletedProcess(command, process.returncode, stdout=output)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.communicate()
+
     def _screen_ocr(self, image: bytes, *, explicit: bool,
                     is_cancelled: Callable[[], bool] | None = None) -> dict | None:
         def check_cancelled():
@@ -435,11 +471,9 @@ class LocalVision:
             normalized = self._normalize_image(image, max_edge=self.MODEL_IMAGE_EDGE)
             check_cancelled()
             try:
-                result = subprocess.run(
+                result = self._run_ocr(
                     [binary, "stdin", "stdout", "-l", "por+eng", "--psm", "11"],
-                    input=normalized, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                    timeout=12, check=False,
-                    env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+                    normalized, is_cancelled,
                 )
             except (OSError, subprocess.TimeoutExpired):
                 result = None
