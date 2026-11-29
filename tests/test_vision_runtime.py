@@ -628,7 +628,7 @@ def test_camera_preserves_ocr_detail_without_changing_default(monkeypatch):
     service.camera(0, preserve_text=True)
     assert commands[0][1]["max_edge"] == service.resource_budget.vision_edge
     assert commands[1][1]["max_edge"] == 1536
-    assert "scale=1536:1536:" in commands[1][0][commands[1][0].index("-vf") + 1]
+    assert "scale=w='min(iw,1536)':h='min(ih,1536)':" in commands[1][0][commands[1][0].index("-vf") + 1]
 
 
 def test_visual_length_termination_is_marked_partial():
@@ -639,14 +639,14 @@ def test_visual_length_termination_is_marked_partial():
     assert "Descrição parcial" in result["description"]
 
 
-def test_camera_text_uses_grayscale_and_block_segmentation(monkeypatch):
+def test_camera_text_uses_native_detail_and_sparse_segmentation(monkeypatch):
     import subprocess
     service = LocalVision(Settings())
     monkeypatch.setattr("nexus.vision.local.shutil.which", lambda _: "/usr/bin/tesseract")
     def run(command, image, is_cancelled):
-        assert command[-2:] == ["--psm", "6"]
+        assert command[-2:] == ["--psm", "11"]
         with Image.open(io.BytesIO(image)) as photo:
-            assert photo.mode == "L"
+            assert photo.mode == "RGB"
         return subprocess.CompletedProcess(command, 0, stdout=b"NEXUS CORE 2026")
     monkeypatch.setattr(service, "_run_ocr", run)
     assert "NEXUS CORE 2026" in service.describe_camera_text(image_bytes())["description"]
