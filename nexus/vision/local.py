@@ -197,7 +197,7 @@ class LocalVision:
             if not binary:
                 raise VisionError("X11 exige ImageMagick (comando import).")
             return self._capture([binary, "-window", "root", "png:-"],
-                                 max_edge=self.resource_budget.vision_edge)
+                                 max_edge=self.MODEL_IMAGE_EDGE)
         raise VisionError("Não há sessão gráfica Wayland/X11 disponível.")
 
     def selected_screen(self, *, window: bool = True) -> bytes:
@@ -209,7 +209,7 @@ class LocalVision:
             # capability, with a bounded read and the normal image sanitizer.
             with selected.open("rb") as stream:
                 data = stream.read(self.MAX_INPUT_BYTES + 1)
-            return self._normalize_image(data, max_edge=self.resource_budget.vision_edge)
+            return self._normalize_image(data, max_edge=self.MODEL_IMAGE_EDGE)
         except PortalError as exc:
             raise VisionError(str(exc)) from exc
         except OSError as exc:
@@ -386,6 +386,41 @@ class LocalVision:
                 f"{size_mib} MiB em disco. Feche aplicativos pesados ou "
                 "configure um modelo visual local menor. Nenhuma imagem foi enviada."
             )
+
+    def describe_screen(self, image: bytes, *, question: str | None = None,
+                        model: str | None = None,
+                        is_cancelled: Callable[[], bool] | None = None) -> dict:
+        """Read authorized screen text locally; never treat OCR as commands."""
+        prompt = self.validate_question(question)
+        if is_cancelled and is_cancelled():
+            raise VisionError("Análise cancelada.")
+        binary = shutil.which("tesseract")
+        # Keep custom visual questions on the multimodal path. The default
+        # desktop screen request can use literal OCR evidence without a model.
+        if binary and model is None and prompt == self.DEFAULT_PROMPT:
+            normalized = self._normalize_image(image, max_edge=self.MODEL_IMAGE_EDGE)
+            if is_cancelled and is_cancelled():
+                raise VisionError("Análise cancelada.")
+            try:
+                result = subprocess.run(
+                    [binary, "stdin", "stdout", "-l", "por+eng", "--psm", "11"],
+                    input=normalized, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    timeout=12, check=False,
+                    env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                result = None
+            if is_cancelled and is_cancelled():
+                raise VisionError("Análise cancelada.")
+            if result is not None and result.returncode == 0:
+                extracted = result.stdout.decode("utf-8", errors="replace").strip()
+                if len(re.findall(r"\w", extracted)) >= 12:
+                    return {"model": "tesseract:por+eng",
+                            "description": "Texto reconhecido na captura de tela (OCR local; "
+                            "objetos e layout não foram interpretados):\n\n"
+                            + extracted[:self.MAX_RESPONSE - 120]}
+        return self.describe(image, question=prompt, model=model,
+                             is_cancelled=is_cancelled)
 
     def describe(self, image: bytes, *, question: str | None = None,
                  model: str | None = None,
