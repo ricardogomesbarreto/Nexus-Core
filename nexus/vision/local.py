@@ -407,6 +407,17 @@ class LocalVision:
         normalized = self._normalize_image(
             image, max_edge=self.resource_budget.vision_edge)
         check_cancelled()
+        options = self.resource_budget.vision_options()
+        if model_name.startswith("moondream:"):
+            # Image embeddings occupy context too. The compact 768-token
+            # budget can leave almost no room for the question and answer.
+            # Moondream 2 supports a 2048-token window; retain the eco
+            # thread, batch, output and memory-admission limits.
+            options["num_ctx"] = 2048
+            if prompt == self.DEFAULT_PROMPT:
+                # The small VQA model handles short, direct questions better
+                # than multi-instruction prompts. Preserve custom questions.
+                prompt = "Describe this image in Portuguese."
         payload = {
             "model": model_name,
             "messages": [{
@@ -414,7 +425,7 @@ class LocalVision:
                 "images": [base64.b64encode(normalized).decode("ascii")],
             }],
             "stream": False,
-            "options": self.resource_budget.vision_options(),
+            "options": options,
             "keep_alive": self.resource_budget.keep_alive,
         }
         check_cancelled()
@@ -463,7 +474,14 @@ class LocalVision:
             raise VisionError("Resposta visual inválida do Ollama.")
         answer = message["content"].strip()
         if not answer:
-            raise VisionError("O modelo visual não retornou descrição.")
+            reason = response.get("done_reason")
+            reason = reason if reason in ("stop", "length", "load") else "desconhecido"
+            count = response.get("eval_count")
+            count = str(count) if type(count) is int and 0 <= count <= 1000000 else "desconhecido"
+            raise VisionError(
+                f"O modelo visual não retornou descrição. Modelo: {model_name}; "
+                f"motivo: {reason}; tokens gerados: {count}."
+            )
         if len(answer) > self.MAX_RESPONSE:
             answer = answer[:self.MAX_RESPONSE]
         return {"model": model_name, "description": answer}
