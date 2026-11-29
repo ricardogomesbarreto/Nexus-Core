@@ -18,6 +18,8 @@ timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py
 timeout 6m python3 tests/acceptance/paired_text_4gb.py
 # After text-model unload, validate real offline OCR in the same memory budget.
 timeout 2m python3 tests/acceptance/ocr_4gb.py
+# Capture pipeline uses a real FFmpeg synthetic source, never a physical device.
+timeout 2m python3 tests/acceptance/camera_4gb.py
 # Actual neural synthesis, with a WAV validation player instead of physical audio.
 timeout 4m python3 tests/acceptance/piper_4gb.py
 # Decode a synthetic Portuguese fixture using actual Vosk; no microphone access.
