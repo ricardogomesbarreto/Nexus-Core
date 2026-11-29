@@ -574,3 +574,45 @@ def test_native_generate_stream_normalizes_frames_and_checks_cancel():
         transport.generate_stream(payload={}, timeout=5, on_partial=lambda _: None,
                                   is_cancelled=lambda: True)
     assert len(requests) == 1
+
+
+@pytest.mark.parametrize("callback", [None, lambda: False])
+def test_qwen35_vision_uses_local_chat_without_thinking(monkeypatch, callback):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+
+    class QwenTransport(Transport):
+        def list_models(self):
+            return ["qwen3.5:0.8b"]
+        def model_size(self, model):
+            return 1300 * 1024**2
+        def chat_stream(self, *, payload, timeout, on_partial, is_cancelled):
+            assert not is_cancelled()
+            self.calls.append((payload, timeout))
+            return {"done": True, "message": {"content": "Uma xícara."}}
+
+    transport = QwenTransport({})
+    service = LocalVision(Settings(), transport=transport)
+    assert service.describe(image_bytes(), model="qwen3.5:0.8b",
+                            question="O que aparece?", is_cancelled=callback)["description"] == "Uma xícara."
+    payload, timeout = transport.calls[0]
+    assert payload["think"] is False
+    assert payload["options"]["num_ctx"] == 2048
+    assert payload["options"]["temperature"] == 0.0
+    assert payload["options"]["num_thread"] <= 2
+    assert payload["keep_alive"] == "0s"
+    assert payload["messages"][0]["content"] == "O que aparece?"
+    assert base64.b64decode(payload["messages"][0]["images"][0]).startswith(bytes([137])+b"PNG")
+    assert "tools" not in payload
+
+
+def test_qwen35_model_respects_eco_memory_guard(monkeypatch):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 1100))
+    class QwenTransport(Transport):
+        def model_size(self, model):
+            return 1300 * 1024**2
+    transport = QwenTransport({})
+    with pytest.raises(VisionError, match="Memória insuficiente"):
+        LocalVision(Settings(), transport=transport).describe(image_bytes(), model="qwen3.5:0.8b")
+    assert not transport.calls
