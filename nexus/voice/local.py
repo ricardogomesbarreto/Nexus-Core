@@ -3,6 +3,7 @@
 from array import array
 import io
 import json
+import logging
 import os
 import re
 import select
@@ -98,7 +99,8 @@ class LocalSpeaker(_StoppableProcess):
         with tempfile.TemporaryDirectory(prefix="nexus-speech-") as temp:
             wav = Path(temp) / "reply.wav"
             synth = ([binary, "--model", str(model), "--output_file", str(wav),
-                      "--length-scale", "1.05"]
+                      "--sentence-silence", "0.24", "--noise-scale", "0.67",
+                      "--noise-w-scale", "0.8", "--length-scale", "1.0"]
                      if voice == "Masculina" else
                      [binary, "-p", "Leticia-F123", "-o", str(wav)])
             for command, payload in (
@@ -147,11 +149,14 @@ class LocalSpeaker(_StoppableProcess):
         if cancelled is not None and cancelled():
             return
         if voice == "Masculina" and self.neural_voice_ready():
+            logging.getLogger("nexus.voice").info("Síntese masculina: Piper neural")
             self._speak_natural(text, cancelled, voice=voice)
             return
         if voice == "Feminina" and self.female_voice_ready():
             self._speak_natural(text, cancelled, voice=voice)
             return
+        if voice == "Masculina":
+            logging.getLogger("nexus.voice").warning("Piper indisponível; voz masculina eSpeak de reserva. Instale Piper no ambiente ativo.")
         binary = shutil.which("espeak-ng")
         if binary is None:
             raise VoiceError("Instale eSpeak NG para ouvir as respostas.")
@@ -159,7 +164,7 @@ class LocalSpeaker(_StoppableProcess):
             return
         try:
             process = subprocess.Popen(
-                [binary, "-v", self.VOICES[voice], "-b", "1", "--stdin"],
+                [binary, "-v", self.VOICES[voice], "-s", "155", "-b", "1", "--stdin"],
                 stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE, text=True, encoding="utf-8",
             )
