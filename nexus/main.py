@@ -280,7 +280,7 @@ def cli(argv: list[str] | None = None) -> None:
                          help="captura um único quadro da câmera 0 a 255")
     parser.add_argument("--vision-question", metavar="TEXT",
                         help="pergunta para o modelo visual local")
-    parser.add_argument("--vision-model", default="gemma3:4b",
+    parser.add_argument("--vision-model", default=None,
                         help="nome do modelo visual Ollama já instalado")
     actions.add_argument("--memory-add", metavar="TEXT", help="salva explicitamente uma memória local")
     actions.add_argument("--memory-add-stdin", action="store_true", help="salva texto lido da entrada padrão, sem argumento visível")
@@ -330,7 +330,7 @@ def cli(argv: list[str] | None = None) -> None:
         if (args.knowledge_limit != 5 or args.knowledge_with_memory
                 or args.memory_days != 90 or args.memory_confirm
                 or args.workspace is not None or args.vision_question is not None
-                or args.vision_model != "gemma3:4b" or args.note_title is not None
+                or args.vision_model is not None or args.note_title is not None
                 and args.note_update is None):
             parser.error("Anotações e dados são comandos locais isolados")
         if args.data_tool is not None:
@@ -378,7 +378,7 @@ def cli(argv: list[str] | None = None) -> None:
         parser.error("--knowledge-limit exige ação de conhecimento")
     if args.craft_capabilities or args.feature_check:
         if (has_memory_action or any(knowledge_actions) or args.knowledge_with_memory
-                or args.vision_question is not None or args.vision_model != "gemma3:4b"
+                or args.vision_question is not None or args.vision_model is not None
                 or args.workspace is not None or args.memory_confirm
                 or args.memory_days != 90 or args.knowledge_limit != 5):
             parser.error("A consulta de funções é um diagnóstico isolado")
@@ -392,7 +392,7 @@ def cli(argv: list[str] | None = None) -> None:
         return
     if args.resource_check:
         if (has_memory_action or any(knowledge_actions) or args.knowledge_with_memory
-                or args.vision_question is not None or args.vision_model != "gemma3:4b"
+                or args.vision_question is not None or args.vision_model is not None
                 or args.workspace is not None or args.memory_confirm
                 or args.memory_days != 90 or args.knowledge_limit != 5):
             parser.error("--resource-check é diagnóstico isolado")
@@ -402,7 +402,7 @@ def cli(argv: list[str] | None = None) -> None:
     if args.ubuntu_preflight:
         if (has_memory_action or any(knowledge_actions)
                 or args.knowledge_with_memory or args.vision_question is not None
-                or args.vision_model != "gemma3:4b" or args.workspace is not None
+                or args.vision_model is not None or args.workspace is not None
                 or args.memory_confirm or args.memory_days != 90
                 or args.knowledge_limit != 5):
             parser.error("--ubuntu-preflight é diagnóstico isolado")
@@ -412,7 +412,7 @@ def cli(argv: list[str] | None = None) -> None:
     if args.ubuntu_doctor:
         if (has_memory_action or any(knowledge_actions)
                 or args.knowledge_with_memory or args.vision_question is not None
-                or args.vision_model != "gemma3:4b" or args.workspace is not None
+                or args.vision_model is not None or args.workspace is not None
                 or args.memory_confirm or args.memory_days != 90
                 or args.knowledge_limit != 5):
             parser.error("--ubuntu-doctor deve ser executado isoladamente")
@@ -422,7 +422,7 @@ def cli(argv: list[str] | None = None) -> None:
     if args.platform_check:
         if (has_memory_action or any(knowledge_actions)
                 or args.knowledge_with_memory or args.vision_question is not None
-                or args.vision_model != "gemma3:4b" or args.workspace is not None
+                or args.vision_model is not None or args.workspace is not None
                 or args.memory_confirm or args.memory_days != 90
                 or args.knowledge_limit != 5):
             parser.error("--platform-check é diagnóstico isolado e não aceita outras opções")
@@ -432,14 +432,14 @@ def cli(argv: list[str] | None = None) -> None:
     if args.desktop_check:
         if (has_memory_action or any(knowledge_actions)
                 or args.knowledge_with_memory or args.vision_question is not None
-                or args.vision_model != "gemma3:4b"):
+                or args.vision_model is not None):
             parser.error("--desktop-check não aceita opções de memória, conhecimento ou visão")
         from nexus.automation import desktop_capabilities
         print(json.dumps(desktop_capabilities(), ensure_ascii=False))
         return
     if args.devices_check or args.devices_preview_stdin:
         if (has_memory_action or any(knowledge_actions) or args.knowledge_with_memory
-                or args.vision_question is not None or args.vision_model != "gemma3:4b"
+                or args.vision_question is not None or args.vision_model is not None
                 or args.knowledge_limit != 5 or args.memory_days != 90
                 or args.memory_confirm or args.workspace is not None):
             parser.error("Dispositivos não podem ser combinados com outras ações")
@@ -468,11 +468,11 @@ def cli(argv: list[str] | None = None) -> None:
                                 or args.knowledge_with_memory):
         parser.error("Visão não pode ser combinada com memória ou conhecimento")
     if not any(vision_actions) and (
-        args.vision_question is not None or args.vision_model != "gemma3:4b"
+        args.vision_question is not None or args.vision_model is not None
     ):
         parser.error("--vision-question e --vision-model exigem fonte visual")
     if (args.vision_check or args.camera_list or args.camera_test is not None) and (
-        args.vision_question is not None or args.vision_model != "gemma3:4b"
+        args.vision_question is not None or args.vision_model is not None
     ):
         parser.error("Diagnósticos de visão/câmera não aceitam pergunta ou modelo")
     if any(vision_actions):
