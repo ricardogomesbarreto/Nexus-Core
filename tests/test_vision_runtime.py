@@ -120,6 +120,10 @@ def test_four_gib_uses_installed_small_vision_model_for_authorized_photo(monkeyp
     result = LocalVision(Settings(), transport=transport).describe(image_bytes())
     assert result == {"model": "moondream:latest", "description": "Uma cadeira."}
     assert transport.payload["options"]["num_batch"] == 16
+    assert transport.payload["options"]["num_ctx"] == 2048
+    assert transport.payload["options"]["num_thread"] == 2
+    assert transport.payload["options"]["num_predict"] == 96
+    assert transport.payload["messages"][0]["content"] == "Describe this image in Portuguese."
     assert transport.payload["keep_alive"] == "0s"
     assert base64.b64decode(transport.payload["messages"][0]["images"][0]).startswith(b"\x89PNG")
 
@@ -264,3 +268,16 @@ def test_black_camera_capture_is_not_sent_to_visual_model(monkeypatch):
 
 def test_bright_camera_frame_remains_usable():
     assert LocalVision._camera_frame_is_dark(image_bytes()) is False
+
+
+def test_moondream_preserves_explicit_question_and_reports_empty_response(monkeypatch):
+    monkeypatch.delenv("NEXUS_VISION_MODEL", raising=False)
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 2500))
+    transport = Transport({"done": True, "done_reason": "stop", "eval_count": 1,
+                           "message": {"content": ""}})
+    service = LocalVision(Settings(), transport=transport)
+    with pytest.raises(VisionError, match=r"moondream:latest; motivo: stop; tokens gerados: 1"):
+        service.describe(image_bytes(), question="What color is the object?", model="moondream:latest")
+    payload, _ = transport.calls[0]
+    assert payload["messages"][0]["content"] == "What color is the object?"
+    assert payload["options"]["num_ctx"] == 2048
