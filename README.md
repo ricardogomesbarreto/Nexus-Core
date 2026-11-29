@@ -39,8 +39,8 @@ python3 scripts/install_linux.py
 | Voz feminina | RHVoice Letícia, quando disponível; eSpeak NG de contingência | Oferecida pelo instalador |
 | Leitura de tela | Tesseract, idiomas por e eng | Oferecida e validada pelo instalador |
 | Visão computacional | Pillow, dbus-next, FFmpeg, portal Wayland ou ImageMagick/X11, Moondream ou Gemma | Extra vision e modelo visual autorizado; portal/compositor depende do sistema |
-| Mapas | pmtiles | Extra maps na instalação guiada |
-| Sandbox / integrações externas | Docker, executáveis Craft/REA compatíveis | Opcionais; instalação/configuração independente e verificação por capacidade |
+| Mapas | pmtiles | Extra maps na instalação guiada e nas atualizações |
+| Sandbox / integrações externas | Docker, executáveis de processamento de arquivos e inspeção estática compatíveis | Opcionais; instalação/configuração independente e verificação por capacidade |
 
 O Tesseract não interpreta objetos: extrai texto em português e inglês. No ensaio isolado físico de 28/11/2026, a captura foi lida em 1,32 s; o Moondream demorou 42,67 s e apresentou imprecisões. Isso não constitui homologação integral da RC5 nem garantia de tempo em outro hardware.
 
