@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import sys
 
+from nexus.models.contracts import ModelError
 from nexus.security.paths import PathSecurity
 from nexus.tools.creative import _read_source, _write_new
 
@@ -92,6 +93,30 @@ class Manuscripts:
         return _write_new(self.policy, str(path / (identifier(name) + ".md")), bytes(output))
 
 
+def preview_section(kind, material, provider=None):
+    """Generate one bounded section for explicit human review; never save it."""
+    from nexus.agent.writing import writing_request, validate_revision
+    from nexus.models.contracts import ModelResponse
+    request = writing_request(kind, material)
+    if provider is None:
+        from nexus.config.settings import settings
+        from nexus.models.ollama_provider import OllamaProvider
+        from nexus.models.ollama_transport import OllamaTransport
+        from nexus.models.resource_budget import ResourceBudget
+        provider = OllamaProvider(model=settings.local_model_name,
+                                  transport=OllamaTransport(base_url=settings.local_model_base_url))
+        provider.resource_budget = ResourceBudget.detect()
+    result = provider.generate(request)
+    if not isinstance(result, ModelResponse) or not result.done or not result.content.strip():
+        raise ValueError("Resposta inválida.")
+    if kind == "revisar":
+        if result.truncated:
+            raise ValueError("Revisão incompleta. Preserve o original.")
+        validate_revision(material, result.content)
+    return {"text": result.content, "partial": result.truncated,
+            "saved": False, "model": result.model}
+
+
 def main():
     parser = argparse.ArgumentParser(description="Área local de manuscritos; não sobrescreve arquivos.")
     actions = parser.add_subparsers(dest="action", required=True)
@@ -106,11 +131,19 @@ def main():
     ref = actions.add_parser("reference")
     ref.add_argument("project")
     ref.add_argument("number", type=int)
+    preview = actions.add_parser("preview")
+    preview.add_argument("kind", choices=("artigo", "livro", "capitulo", "relatorio", "revisar"))
     export = actions.add_parser("export")
     export.add_argument("project")
     export.add_argument("name")
     args = parser.parse_args()
     try:
+        if args.action == "preview":
+            raw = sys.stdin.buffer.read(2401)
+            if len(raw) > 2400:
+                raise ValueError("Contexto grande demais.")
+            print(json.dumps(preview_section(args.kind, raw.decode("utf-8")), ensure_ascii=False))
+            return
         store = Manuscripts()
         if args.action == "create":
             result = store.create(args.project, args.title, args.kind)
@@ -125,7 +158,7 @@ def main():
         else:
             result = store.export(args.project, args.name)
         print(json.dumps({"path": result}, ensure_ascii=False))
-    except (OSError, ValueError, PermissionError) as exc:
+    except (OSError, ValueError, ModelError) as exc:
         parser.exit(1, "Operação não concluída: " + type(exc).__name__ + "\n")
 
 
