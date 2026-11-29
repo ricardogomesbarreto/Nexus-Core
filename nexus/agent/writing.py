@@ -78,7 +78,7 @@ MARKER = re.compile(r"NEXUSLITERAL[A-Z]+")
 
 def protect_revision(material: str) -> tuple[str, str, dict[str, str]]:
     sample, prose = revision_material(material.strip())
-    if MARKER.search(prose) or MARKER.search(sample):
+    if "nexusliteral" in prose.lower() or "nexusliteral" in sample.lower():
         raise ValueError("Texto contém marcador reservado de revisão.")
     mapping = {}
     def substitute(match):
@@ -141,6 +141,8 @@ def restore_revision(source: str, result: str) -> str:
         if found != list(mapping):
             raise RevisionRejected("protected_markers", "A revisão perdeu ou alterou marcadores protegidos. O texto original foi preservado.")
         result = MARKER.sub(lambda match: mapping[match.group(0)], result)
+    if "nexusliteral" in result.lower():
+        raise RevisionRejected("protected_markers", "A revisão contém marcador inválido. O texto original foi preservado.")
     # Literal-only responses are accepted only when they pass the original
     # preservation check (e.g. compatible local model adapters).
     validate_revision(source, result)
