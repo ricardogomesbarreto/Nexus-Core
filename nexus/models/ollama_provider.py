@@ -257,6 +257,7 @@ class OllamaProvider:
                 output_tokens=(
                     raw_response["eval_count"]
                 ),
+                truncated=raw_response.get("done_reason") == "length",
             )
 
             if response.done is not True:
