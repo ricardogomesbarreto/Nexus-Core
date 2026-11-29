@@ -88,3 +88,23 @@ def test_revision_rejection_has_safe_specific_reason():
         validate_revision("O curso tem 80 horas.", "O curso tem 90 horas.")
     assert error.value.code == "protected_literals"
     assert "80" not in str(error.value) and "90" not in str(error.value)
+
+
+def test_protected_revision_markers_restore_exact_literals():
+    from nexus.agent.writing import protect_revision, restore_revision, RevisionRejected
+    source = 'O curso tem 80 horas e custa 120,50 reais.'
+    _, masked, mapping = protect_revision(source)
+    assert list(mapping.values()) == ["80", "120,50"]
+    assert "80" not in masked and "120,50" not in masked
+    a, b = mapping
+    assert restore_revision(source, f"O curso dura {a} horas e custa {b} reais.") == "O curso dura 80 horas e custa 120,50 reais."
+    for invalid in (f"{b} horas e {a} reais.", f"{a} horas.", f"{a} {a} {b}", f"{a} {b} 90"):
+        with pytest.raises(RevisionRejected):
+            restore_revision(source, invalid)
+
+
+def test_number_sentence_punctuation_is_not_part_of_literal():
+    from nexus.agent.writing import validate_revision
+    validate_revision("São 80.", "São 80!")
+    with pytest.raises(ValueError):
+        validate_revision("São 80.", "São 81.")
