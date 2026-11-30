@@ -7,7 +7,7 @@ import tkinter as tk
 from pathlib import Path
 
 from nexus.desktop.confirmation import DesktopConfirmation
-from nexus.desktop.window import DesktopWindow
+from nexus.desktop.window import DesktopWindow, create_desktop_root
 from nexus.main import build_application
 from nexus.models.resource_budget import ResourceBudget
 
@@ -15,7 +15,9 @@ from nexus.models.resource_budget import ResourceBudget
 def main():
     budget = ResourceBudget.detect()
     assert budget.compact and budget.total_ram_mib < 4000, budget
-    root = tk.Tk()
+    root = create_desktop_root()
+    assert root.winfo_class().casefold() == "nexuscore"
+    assert root.tk.call("tk", "appname") == "NEXUS CORE"
     confirmation = DesktopConfirmation()
     app = build_application(confirmation_handler=confirmation)
     try:

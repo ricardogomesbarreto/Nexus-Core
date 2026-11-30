@@ -243,7 +243,8 @@ def test_humanizer_style_sample_is_not_source_of_facts(tmp_path):
     agent, router, _ = planner(tmp_path, "O curso dura 80 horas.")
     outcome = agent.run("/humanizer Amostra: Uso 2 exemplos.\nTexto: O curso tem 80 horas.")
     assert outcome.content == "O curso dura 80 horas."
-    assert json.loads(router.requests[0].prompt)["amostra_de_estilo"] == "Uso 2 exemplos."
+    assert router.requests[0].prompt == "Amostra de estilo:\nUso 2 exemplos.\n\nTexto a revisar:\nO curso tem 80 horas."
+    assert not router.requests[0].json_mode
 
 
 def test_long_revision_is_not_silently_truncated(tmp_path):

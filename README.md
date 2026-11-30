@@ -10,7 +10,7 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc26; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc26-722F37">
+  <img alt="Código v0.9.21rc27; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc27-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
@@ -36,6 +36,10 @@
 Fontes dos exemplos: [AMD Ryzen 3 3200U](https://www.amd.com/en/support/downloads/drivers.html/processors/ryzen/ryzen-3000-series/amd-ryzen-3-3200u.html), [AMD Ryzen 5000 Mobile](https://www.amd.com/en/newsroom/press-releases/2021-1-12-amd-announces-world-s-best-mobile-processors-in-c.html), [Intel i3-7100U](https://www.intel.com/content/www/us/en/products/sku/95442/intel-core-i37100u-processor-3m-cache-2-40-ghz/specifications.html), [Intel i5-1135G7](https://www.intel.com/content/www/us/en/products/sku/208658/intel-core-i51135g7-processor-8m-cache-up-to-4-20-ghz/specifications.html), [Intel i7-11800H](https://www.intel.com/content/www/us/en/products/sku/213803/intel-core-i711800h-processor-24m-cache-up-to-4-60-ghz/specifications.html).
 
 Os processadores são exemplos por núcleos físicos e threads, não equipamentos individualmente homologados. CPU, RAM efetiva, largura de banda, drivers e temperatura influenciam a inferência. A CI limita duas CPUs lógicas, 4.000.000.000 bytes compartilhados e zero swap; isso não equivale a um desktop físico com 4 GB. SSD e SWAP são sugestões; não substituem RAM. GPU não é requisito. O instalador automático tem como alvo Ubuntu reconhecido com Python 3.12+; outras distribuições permanecem em diagnóstico. Modelos maiores e inferência multimodal simultânea não estão homologados. Diagnóstico passivo: `python -m nexus.platforms.hardware`.
+
+## v0.9.21-rc.27 — identidade gráfica e regressões
+
+A janela Tk usa identidade NEXUS CORE, com classe Nexuscore no X11; o comando `nexus-core` permanece compatível. CI passa a verificar a identidade na janela real. Corrigido teste de amostra de estilo que ainda interpretava o prompt como JSON. Rascunho curto limitado a 35 palavras e 128 tokens, com aceitação exigindo fim completo. RC26: 1986 testes aprovados e um teste de contrato de prompt falhou; visão 4/5. Aceite físico e CI pendentes (#128). [Notas](docs/RELEASE_NOTES_v0.9.21rc27.md).
 
 ## v0.9.21-rc.26 — revisão validada e detalhe visual
 

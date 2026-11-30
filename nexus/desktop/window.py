@@ -2295,6 +2295,16 @@ class DesktopWindow:
             self._finish_close()
 
 
+def create_desktop_root():
+    """Give Tk/X11 an application identity independent of the Python entry point."""
+    import tkinter as tk
+
+    root = tk.Tk(baseName="nexus-core", className="NexusCore")
+    root.tk.call("tk", "appname", "NEXUS CORE")
+    root.title("NEXUS CORE")
+    return root
+
+
 def _run_desktop_window() -> int:
     try:
         import tkinter as tk
@@ -2303,7 +2313,7 @@ def _run_desktop_window() -> int:
         return 2
 
     try:
-        root = tk.Tk()
+        root = create_desktop_root()
     except tk.TclError:
         print("Não foi possível abrir a janela. Verifique a sessão gráfica Linux.", file=sys.stderr)
         return 2

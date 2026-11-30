@@ -18,6 +18,8 @@ def main():
         started = time.monotonic()
         result = provider.generate(writing_request(kind, source))
         assert result.done and result.content.strip()
+        if kind == "artigo":
+            assert not result.truncated, "Rascunho curto deve terminar sem truncamento"
         if kind == "revisar":
             assert not result.truncated
             try:

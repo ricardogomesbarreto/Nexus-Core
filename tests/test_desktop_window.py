@@ -356,3 +356,15 @@ def test_spoken_shutdown_command_is_explicit():
     assert DesktopWindow._voice_command("Feche a câmera") == "camera_off"
     assert DesktopWindow._voice_command("Analise a janela do Firefox") == "vision_window"
     assert DesktopWindow._voice_command("Analise a tela inteira") == "vision_display"
+
+@pytest.mark.skipif(not os.environ.get("DISPLAY"), reason="Requer display Linux")
+def test_desktop_root_has_nexus_application_identity():
+    from nexus.desktop.window import create_desktop_root
+    root = create_desktop_root()
+    try:
+        root.update_idletasks()
+        assert root.winfo_class().casefold() == "nexuscore"
+        assert root.tk.call("tk", "appname") == "NEXUS CORE"
+        assert root.title() == "NEXUS CORE"
+    finally:
+        root.destroy()
