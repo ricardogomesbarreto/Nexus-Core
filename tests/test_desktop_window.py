@@ -366,5 +366,7 @@ def test_desktop_root_has_nexus_application_identity():
         assert root.winfo_class() == "Nexus core"
         assert root.tk.call("tk", "appname") == "NEXUS CORE"
         assert root.title() == "NEXUS CORE"
+        assert root._nexus_icon_ref.width() == 96
+        assert root._nexus_icon_ref.height() == 96
     finally:
         root.destroy()
