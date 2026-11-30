@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import sys
 
-from nexus.models.contracts import ModelError
+from nexus.models.contracts import ModelError, ModelProviderResourceError
 from nexus.security.paths import PathSecurity
 from nexus.tools.creative import _read_source, _write_new
 
@@ -171,10 +171,23 @@ def main():
     except ValueError as exc:
         from nexus.agent.writing import RevisionRejected
         if isinstance(exc, RevisionRejected):
-            parser.exit(1, json.dumps({"status": "rejected", "reason": exc.code, "saved": False, "original_preserved": True}, ensure_ascii=False) + "\n")
+            report = {"status": "rejected", "reason": exc.code, "saved": False, "original_preserved": True}
+            if exc.code == "retry_memory":
+                from nexus.models.resource_budget import ResourceBudget
+                report["available_ram_mib"] = ResourceBudget.available_now_mib()
+                report["message"] = str(exc)
+            parser.exit(1, json.dumps(report, ensure_ascii=False) + "\n")
         if args.action == "preview" and args.kind == "revisar":
             parser.exit(1, "Revisão não concluída: verifique contexto, elementos protegidos ou truncamento. Original preservado.\n")
         parser.exit(1, "Operação não concluída: ValueError\n")
+    except ModelProviderResourceError:
+        from nexus.models.resource_budget import ResourceBudget
+        report = {"status": "rejected", "reason": "insufficient_memory", "saved": False,
+                  "available_ram_mib": ResourceBudget.available_now_mib(),
+                  "message": "Memória insuficiente para iniciar a inferência com segurança. Libere RAM."}
+        if args.action == "preview" and args.kind == "revisar":
+            report["original_preserved"] = True
+        parser.exit(1, json.dumps(report, ensure_ascii=False) + "\n")
     except (OSError, ModelError) as exc:
         parser.exit(1, "Operação não concluída: " + type(exc).__name__ + "\n")
 

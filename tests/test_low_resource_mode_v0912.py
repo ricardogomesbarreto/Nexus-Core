@@ -390,3 +390,52 @@ def test_eco_larger_machine_checks_model_size_under_pressure(monkeypatch):
     assert not transport.calls
     monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
     assert provider.generate(ModelRequest(prompt="Oi")).content
+
+
+@pytest.mark.parametrize("recovers", [True, False])
+def test_zero_keepalive_waits_for_own_recent_unload(monkeypatch, recovers):
+    import nexus.models.ollama_provider as module
+    class SizedTransport(Transport):
+        def model_size(self, name):
+            return 1400 * MIB
+    transport = SizedTransport()
+    provider = module.OllamaProvider(model="tiny", transport=transport)
+    provider.resource_budget = ResourceBudget.detect(requested="eco", total_bytes=6 * GIB,
+                                                       available_bytes=3 * GIB, cores=2)
+    clock = [100.0]
+    monkeypatch.setattr(module, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(module, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 2500))
+    provider.generate(ModelRequest(prompt="Primeiro"))
+    assert transport.calls[0][0]["keep_alive"] == "0s"
+    assert provider._compact_expiry == 105.0
+    monkeypatch.setattr(ResourceBudget, "available_now_mib",
+                        staticmethod(lambda: 2500 if recovers and clock[0] >= 101 else 1500))
+    if recovers:
+        provider.generate(ModelRequest(prompt="Segundo"))
+        assert 101 <= clock[0] < 105 and len(transport.calls) == 2
+    else:
+        with pytest.raises(ModelProviderResourceError, match="1912 MiB"):
+            provider.generate(ModelRequest(prompt="Segundo"))
+        assert clock[0] == 105 and len(transport.calls) == 1
+        assert provider._compact_expiry == 105.0
+
+
+def test_recent_unload_wait_is_cancellable(monkeypatch):
+    import nexus.models.ollama_provider as module
+    from nexus.models.contracts import ModelProviderError
+    class SizedTransport(Transport):
+        def model_size(self, name):
+            return 1400 * MIB
+    transport = SizedTransport()
+    provider = module.OllamaProvider(model="tiny", transport=transport)
+    budget = ResourceBudget.detect(requested="eco", total_bytes=6 * GIB,
+                                   available_bytes=3 * GIB, cores=2)
+    clock = [100.0]
+    provider._compact_expiry = 105.0
+    monkeypatch.setattr(module, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(module, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 1500))
+    with pytest.raises(ModelProviderError, match="cancelada"):
+        provider._compact_keep_alive(budget, streaming=True, is_cancelled=lambda: clock[0] >= 100.2)
+    assert clock[0] < 105 and not transport.calls

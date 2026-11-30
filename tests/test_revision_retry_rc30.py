@@ -59,3 +59,16 @@ def test_model_only_cli_path_retries_without_local_rules():
     result = preview_section("revisar", SOURCE, provider, model_only=True)
     assert result["text"] == REVISED and result["attempts"] == provider.calls == 2
     assert not result["saved"] and not result["partial"]
+
+
+def test_retry_memory_preserves_original_and_does_not_retry_again():
+    from nexus.models.contracts import ModelProviderResourceError
+    calls = []
+    def generate(req):
+        calls.append(req)
+        raise ModelProviderResourceError("simulated pressure")
+    with pytest.raises(RevisionRejected) as error:
+        complete_revision(SOURCE, writing_request("revisar", SOURCE), response(SOURCE),
+                          generate, started=monotonic())
+    assert error.value.code == "retry_memory"
+    assert len(calls) == 1 and "Original preservado" in str(error.value)
