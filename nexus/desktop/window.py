@@ -2299,9 +2299,11 @@ def create_desktop_root():
     """Give Tk/X11 an application identity independent of the Python entry point."""
     import tkinter as tk
 
-    root = tk.Tk(baseName="nexus-core", className="NexusCore")
-    root.tk.call("tk", "appname", "NEXUS CORE")
-    root.title("NEXUS CORE")
+    from nexus.desktop.identity import APP_NAME, WINDOW_CLASS
+    root = tk.Tk(baseName="nexus-core", className=WINDOW_CLASS)
+    root.tk.call("tk", "appname", APP_NAME)
+    root.title(APP_NAME)
+    root.iconname(APP_NAME)
     return root
 
 
