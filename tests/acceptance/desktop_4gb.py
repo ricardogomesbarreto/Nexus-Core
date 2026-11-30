@@ -97,7 +97,8 @@ def main():
                           "first_max_s": round(max(m[0] for m in completed_metrics), 3),
                           "total_median_s": round(statistics.median(m[1] for m in completed_metrics), 3),
                           "total_max_s": round(max(m[1] for m in completed_metrics), 3),
-                          "max_ui_tick_s": round(max(ui_ticks), 3)}, ensure_ascii=False), flush=True)
+                          "max_ui_tick_s": round(max(ui_ticks), 3),
+                          "cgroup_peak_bytes": int(Path("/sys/fs/cgroup/memory.peak").read_text())}, ensure_ascii=False), flush=True)
         idle_start = time.monotonic()
         while loaded_models():
             root.update()

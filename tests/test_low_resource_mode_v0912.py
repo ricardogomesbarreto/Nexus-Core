@@ -335,7 +335,7 @@ def test_compact_model_lease_requires_stream_and_live_headroom(monkeypatch):
     ("eco", 4, True, False, True),
     ("eco", 4, False, False, False),
     ("eco", 4, True, True, False),
-    ("eco", 8, True, False, False),
+    ("eco", 8, True, False, True),
     ("balanced", 16, True, False, False),
 ])
 def test_compact_concise_policy_is_opt_in_and_excludes_tools(
@@ -374,3 +374,19 @@ def test_writing_context_opt_in_does_not_change_chat_or_memory_policy(monkeypatc
     assert writing["options"]["num_batch"] == regular["options"]["num_batch"]
     assert writing["options"]["num_thread"] == regular["options"]["num_thread"]
     assert writing["keep_alive"] == regular["keep_alive"] == "0s"
+
+def test_eco_larger_machine_checks_model_size_under_pressure(monkeypatch):
+    from nexus.models.ollama_provider import OllamaProvider
+    class SizedTransport(Transport):
+        def model_size(self, name):
+            return 1400 * MIB
+    transport = SizedTransport()
+    provider = OllamaProvider(model="tiny", transport=transport)
+    provider.resource_budget = ResourceBudget.detect(requested="eco", total_bytes=6 * GIB,
+                                                      available_bytes=3 * GIB, cores=2)
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 1500))
+    with pytest.raises(ModelProviderResourceError, match="não cabe"):
+        provider.generate(ModelRequest(prompt="Oi"))
+    assert not transport.calls
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+    assert provider.generate(ModelRequest(prompt="Oi")).content

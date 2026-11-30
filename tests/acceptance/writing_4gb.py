@@ -1,7 +1,7 @@
 """Smoke test real local drafting and revision without tools or file mutations."""
 import json
 import time
-from nexus.agent.writing import writing_request, finalize_revision, RevisionRejected
+from nexus.agent.writing import writing_request, complete_revision, RevisionRejected
 from nexus.models.ollama_provider import OllamaProvider
 from nexus.models.ollama_transport import OllamaTransport
 from nexus.models.resource_budget import ResourceBudget
@@ -16,14 +16,16 @@ def main():
                          ("revisar", "O curso possui 80 horas de duração, distribuídas em 20 aulas, com investimento de R$ 120,50."),
                          ("artigo", "Esboço de artigo sobre redes de computadores")):
         started = time.monotonic()
-        result = provider.generate(writing_request(kind, source))
+        request = writing_request(kind, source)
+        result = provider.generate(request)
+        attempts = 1
         assert result.done and result.content.strip()
         if kind == "artigo":
             assert not result.truncated, "Rascunho curto deve terminar sem truncamento"
         if kind == "revisar":
             assert not result.truncated
             try:
-                revised = finalize_revision(source, result.content)
+                revised, result, attempts = complete_revision(source, request, result, provider.generate, started=started)
             except RevisionRejected as exc:
                 # Only these fixed public synthetic fixtures may be logged here.
                 print(json.dumps({"benchmark": "writing_rejected", "reason": exc.code,
@@ -33,7 +35,7 @@ def main():
             assert "curso" in revised.lower() and "horas" in revised.lower()
         print(json.dumps({"benchmark":"writing_smoke", "kind":kind,
                           "seconds":round(time.monotonic()-started, 3),
-                          "truncated":result.truncated,
+                          "truncated":result.truncated, "attempts": attempts,
                           "output_tokens":result.output_tokens}), flush=True)
 
 

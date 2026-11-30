@@ -3,11 +3,12 @@
 import json
 import re
 import unicodedata
+from time import monotonic
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from nexus.agent.writing import CONVERSATION_STYLE, writing_intent, writing_request, finalize_revision, conservative_revision
+from nexus.agent.writing import CONVERSATION_STYLE, writing_intent, writing_request, complete_revision, conservative_revision
 from nexus.models.contracts import ModelError, ModelProviderResourceError, ModelProviderTimeoutError, ModelProviderUnavailableError, ModelRequest, ModelResponse
 from nexus.security import PermissionDecision
 from nexus.tools import ContractViolation, ToolExecutor, ToolRegistry, ToolResult
@@ -375,9 +376,12 @@ class AgentPlanner:
             if is_cancelled is not None and is_cancelled():
                 raise ProposalError("Solicitação cancelada.")
             stream = getattr(self.model_router, "generate_stream", None)
-            response = (stream(request, on_partial=lambda _text: None,
+            def generate_writing(req):
+                return (stream(req, on_partial=lambda _text: None,
                                is_cancelled=is_cancelled or (lambda: False))
-                        if callable(stream) else self.model_router.generate(request))
+                        if callable(stream) else self.model_router.generate(req))
+            started = monotonic()
+            response = generate_writing(request)
             if is_cancelled is not None and is_cancelled():
                 raise ProposalError("Solicitação cancelada.")
             if not isinstance(response, ModelResponse) or not response.done:
@@ -389,7 +393,8 @@ class AgentPlanner:
                 if response.truncated:
                     return AgentProposal(type="message", content="Revisão incompleta; divida o trecho. Original:\\n" + material)
                 try:
-                    answer = finalize_revision(material, answer)
+                    answer, _, _ = complete_revision(material, request, response, generate_writing,
+                                                     started=started, is_cancelled=is_cancelled)
                 except ValueError as exc:
                     return AgentProposal(type="message", content=str(exc) + "\\n" + material)
             elif response.truncated:

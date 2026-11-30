@@ -126,7 +126,7 @@ class OllamaProvider:
             if available is None or remaining <= 0:
                 raise ModelProviderResourceError(
                     "O modelo local não cabe com segurança na memória disponível "
-                    "para o perfil de 4 GB. Libere RAM ou configure um modelo menor."
+                    "para o perfil Eco. Libere RAM ou configure um modelo menor."
                 )
             sleep(min(0.1, remaining))
 
@@ -145,7 +145,7 @@ class OllamaProvider:
                 {
                     "role": "system",
                     "content": (request.system_prompt + "\nResponda diretamente em 2 a 3 frases curtas, sem repetir a pergunta. Se o usuário pedir detalhes, preserve a explicação necessária."
-                                if budget is not None and budget.compact
+                                if budget is not None and budget.mode == "eco"
                                 and request.concise_if_compact and not request.json_mode
                                 else request.system_prompt),
                 }
@@ -173,7 +173,8 @@ class OllamaProvider:
         if request.max_output_tokens is not None:
             payload["options"]["num_predict"] = request.max_output_tokens
         if budget is not None:
-            if budget.compact:
+            if budget.mode == "eco":
+                # Apply the same size admission on pressured larger desktops.
                 payload["keep_alive"] = self._compact_keep_alive(
                     budget, streaming=on_partial is not None, is_cancelled=is_cancelled,
                 )
