@@ -2299,11 +2299,18 @@ def create_desktop_root():
     """Give Tk/X11 an application identity independent of the Python entry point."""
     import tkinter as tk
 
-    from nexus.desktop.identity import APP_NAME, WINDOW_CLASS
+    from nexus.desktop.identity import APP_NAME, WINDOW_CLASS, APP_ICON
     root = tk.Tk(baseName="nexus-core", className=WINDOW_CLASS)
     root.tk.call("tk", "appname", APP_NAME)
     root.title(APP_NAME)
     root.iconname(APP_NAME)
+    try:
+        icon = tk.PhotoImage(master=root, file=str(APP_ICON))
+        root.iconphoto(True, icon)
+        root._nexus_icon_ref = icon
+    except (OSError, tk.TclError):
+        # An icon failure must not prevent local conversation.
+        pass
     return root
 
 

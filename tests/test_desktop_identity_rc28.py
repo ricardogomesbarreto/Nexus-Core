@@ -2,13 +2,18 @@ from pathlib import Path
 import sys
 import pytest
 
-from nexus.desktop.identity import desktop_entry, install_desktop_entry
+from nexus.desktop.identity import APP_ICON, desktop_entry, install_desktop_entry
 
 
 def test_entry_matches_real_tk_class_and_display_name(tmp_path):
     path = install_desktop_entry(data_home=tmp_path)
     content = path.read_text()
     assert "Name=NEXUS CORE\n" in content
+    icon = path.parent / "nexus-core-app-icon.png"
+    assert f"Icon={icon}\n" in content
+    assert icon.read_bytes() == APP_ICON.read_bytes()
+    import hashlib
+    assert hashlib.sha256(icon.read_bytes()).hexdigest() == "fe432fd655ee3c9cce93489f567a2d38baba419ab7964faacb656e81343948cd"
     assert "StartupWMClass=Nexus core\n" in content
     assert f'Exec="{sys.executable}" -I -m nexus.desktop.identity --launch\n' in content
     assert install_desktop_entry(data_home=tmp_path) == path

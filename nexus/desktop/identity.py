@@ -8,6 +8,7 @@ import tempfile
 APP_NAME = "NEXUS CORE"
 WINDOW_CLASS = "Nexus core"  # Tk canonicalizes the class; match actual WM_CLASS.
 MARKER = "X-Nexus-Core-Managed=true"
+APP_ICON = Path(__file__).resolve().parents[1] / "assets/brand/nexus-core-app-icon.png"
 
 
 def _safe_path(path):
@@ -57,14 +58,12 @@ def install_desktop_entry(*, executable=None, data_home=None):
         if MARKER not in destination.read_text(encoding="utf-8").splitlines():
             raise RuntimeError("Atalho existente não pertence ao instalador; preserve-o antes de registrar.")
     # Keep the icon in the XDG data directory so a source checkout can be removed.
-    brand = Path(__file__).resolve().parents[1] / "assets/brand/nexus-core-logo.png"
-    icon = directory / "nexus-core-brand.png"
-    if brand.is_file():
-        if icon.is_symlink() or (icon.exists() and not icon.is_file()):
-            raise RuntimeError("Ícone existente inseguro.")
-        _atomic_write(icon, brand.read_bytes())
-    else:
-        icon = None
+    icon = directory / "nexus-core-app-icon.png"
+    if not APP_ICON.is_file():
+        raise RuntimeError("Ícone oficial ausente no pacote.")
+    if icon.is_symlink() or (icon.exists() and not icon.is_file()):
+        raise RuntimeError("Ícone existente inseguro.")
+    _atomic_write(icon, APP_ICON.read_bytes())
     _atomic_write(destination, desktop_entry(executable, managed=managed, icon=icon).encode("utf-8"))
     return destination
 

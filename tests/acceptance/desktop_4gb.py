@@ -18,6 +18,8 @@ def main():
     root = create_desktop_root()
     assert root.winfo_class() == "Nexus core"
     assert root.tk.call("tk", "appname") == "NEXUS CORE"
+    assert root._nexus_icon_ref.width() == 96
+    assert root._nexus_icon_ref.height() == 96
     confirmation = DesktopConfirmation()
     app = build_application(confirmation_handler=confirmation)
     try:
