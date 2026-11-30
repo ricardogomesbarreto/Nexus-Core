@@ -95,7 +95,8 @@ class Manuscripts:
 
 def preview_section(kind, material, provider=None, *, model_only=False):
     """Generate one bounded section for explicit human review; never save it."""
-    from nexus.agent.writing import writing_request, finalize_revision, conservative_revision, RevisionRejected
+    from time import monotonic
+    from nexus.agent.writing import writing_request, complete_revision, conservative_revision
     from nexus.models.contracts import ModelResponse
     request = writing_request(kind, material.strip())
     if kind == "revisar" and provider is None and not model_only:
@@ -111,13 +112,14 @@ def preview_section(kind, material, provider=None, *, model_only=False):
         provider = OllamaProvider(model=settings.local_model_name,
                                   transport=OllamaTransport(base_url=settings.local_model_base_url))
         provider.resource_budget = ResourceBudget.detect()
+    started = monotonic()
     result = provider.generate(request)
     if not isinstance(result, ModelResponse) or not result.done or not result.content.strip():
         raise ValueError("Resposta inválida.")
     if kind == "revisar":
-        if result.truncated:
-            raise RevisionRejected("truncated", "Revisão incompleta. Preserve o original.")
-        text = finalize_revision(material, result.content)
+        text, result, attempts = complete_revision(material, request, result, provider.generate, started=started)
+        return {"text": text, "partial": False, "saved": False,
+                "model": result.model, "attempts": attempts}
     else:
         text = result.content
     return {"text": text, "partial": result.truncated,
