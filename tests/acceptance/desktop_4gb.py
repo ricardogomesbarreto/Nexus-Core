@@ -16,7 +16,7 @@ def main():
     budget = ResourceBudget.detect()
     assert budget.compact and budget.total_ram_mib < 4000, budget
     root = create_desktop_root()
-    assert root.winfo_class().casefold() == "nexuscore"
+    assert root.winfo_class() == "Nexus core"
     assert root.tk.call("tk", "appname") == "NEXUS CORE"
     confirmation = DesktopConfirmation()
     app = build_application(confirmation_handler=confirmation)

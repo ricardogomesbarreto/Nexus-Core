@@ -363,7 +363,7 @@ def test_desktop_root_has_nexus_application_identity():
     root = create_desktop_root()
     try:
         root.update_idletasks()
-        assert root.winfo_class().casefold() == "nexuscore"
+        assert root.winfo_class() == "Nexus core"
         assert root.tk.call("tk", "appname") == "NEXUS CORE"
         assert root.title() == "NEXUS CORE"
     finally:
