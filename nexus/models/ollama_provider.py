@@ -113,8 +113,9 @@ class OllamaProvider:
             raise ModelProviderResourceError("Tamanho do modelo inválido.")
         size_mib = (size + 1024**2 - 1) // 1024**2
         required = max(1024, size_mib + 512)
-        # The previous turn may still own its short lease. Recheck on the
-        # worker, never discount resident weights or bypass the cold-load guard.
+        # Even keep_alive=0s can return before the runner releases its pages.
+        # Wait only after our own recent inference, on the worker; never
+        # discount resident weights or bypass the cold-load guard.
         deadline = min(self._compact_expiry, monotonic() + 5)
         while True:
             if is_cancelled and is_cancelled():
@@ -126,7 +127,8 @@ class OllamaProvider:
             if available is None or remaining <= 0:
                 raise ModelProviderResourceError(
                     "O modelo local não cabe com segurança na memória disponível "
-                    "para o perfil Eco. Libere RAM ou configure um modelo menor."
+                    f"para o perfil Eco (disponível: {available if available is not None else 'desconhecida'} MiB; "
+                    f"mínimo estimado: {required} MiB). Libere RAM ou configure um modelo menor."
                 )
             sleep(min(0.1, remaining))
 
@@ -229,7 +231,9 @@ class OllamaProvider:
             ) from exc
 
         finally:
-            if payload.get("keep_alive") == "4s":
+            if budget is not None and budget.mode == "eco" and payload.get("keep_alive") in ("0s", "4s"):
+                # The unload is asynchronous, including zero-second leases.
+                # Do not extend the window on admission failure (before try).
                 self._compact_expiry = monotonic() + 5
 
         return self._parse_response(
