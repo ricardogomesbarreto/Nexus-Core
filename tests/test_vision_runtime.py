@@ -601,8 +601,12 @@ def test_qwen35_vision_uses_local_chat_without_thinking(monkeypatch, callback):
     assert payload["options"]["temperature"] == 0.0
     assert payload["options"]["num_thread"] <= 2
     assert payload["keep_alive"] == "0s"
-    assert payload["messages"][0]["content"] == "O que aparece?"
-    assert base64.b64decode(payload["messages"][0]["images"][0]).startswith(bytes([137])+b"PNG")
+    assert payload["messages"][0]["role"] == "system"
+    assert "Use only visible evidence" in payload["messages"][0]["content"]
+    assert "Do not guess" in payload["messages"][0]["content"]
+    assert payload["messages"][1]["role"] == "user"
+    assert payload["messages"][1]["content"] == "O que aparece?"
+    assert base64.b64decode(payload["messages"][1]["images"][0]).startswith(bytes([137])+b"PNG")
     assert "tools" not in payload
 
 

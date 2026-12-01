@@ -653,6 +653,17 @@ class LocalVision:
         }
         if model_name.startswith("qwen3.5:"):
             payload["think"] = False
+            # Ground the answer without changing the authorized user question.
+            # Do not guess brand, identity or unreadable markings from pixels.
+            payload["messages"].insert(0, {
+                "role": "system",
+                "content": (
+                    "Answer the question in its language. Use only visible evidence. "
+                    "For a simple identification, answer in one short sentence. "
+                    "Do not guess specific names, brands, locations or unreadable text. "
+                    "If uncertain, say so."
+                ),
+            })
         check_cancelled()
         try:
             stream = getattr(self.transport, "chat_stream", None)
