@@ -55,6 +55,12 @@ class LocalSpeaker(_StoppableProcess):
     MAX_SPEECH = 2400
     NEURAL_MODEL = "pt_BR-faber-medium"
 
+    def __init__(self):
+        super().__init__()
+        # One owned synthesis/playback at a time, even when a cancelled
+        # desktop worker is still reaping its subprocess.
+        self._speech_lock = Lock()
+
     @classmethod
     def _spoken_text(cls, text: str) -> str:
         """Give local engines conversational punctuation without altering the chat."""
@@ -167,6 +173,25 @@ class LocalSpeaker(_StoppableProcess):
 
     def speak(
         self, text: str, voice: str = "Feminina",
+        *, cancelled: Callable[[], bool] | None = None,
+    ) -> None:
+        if cancelled is not None and cancelled():
+            return
+        deadline = monotonic() + 3
+        while not self._speech_lock.acquire(timeout=0.1):
+            if cancelled is not None and cancelled():
+                return
+            if monotonic() >= deadline:
+                raise VoiceError("A voz anterior ainda está encerrando. Tente novamente.")
+        try:
+            if cancelled is not None and cancelled():
+                return
+            self._speak_locked(text, voice, cancelled=cancelled)
+        finally:
+            self._speech_lock.release()
+
+    def _speak_locked(
+        self, text: str, voice: str,
         *, cancelled: Callable[[], bool] | None = None,
     ) -> None:
         if voice not in self.VOICES:
@@ -335,7 +360,12 @@ class LocalRecognizer(_StoppableProcess):
         após silêncio. O Vosk decide o fim de cada fala pelo intervalo de pausa.
         """
         cancelled = cancelled or (lambda: False)
+        # A superseded queued worker must not load Vosk or open audio.
+        if cancelled():
+            return ""
         model = self._load_model()
+        if cancelled():
+            return ""
         command = (self.capture_command(backend=self.audio_backend)
                    if self.audio_backend != "auto" else self.capture_command())
         if cancelled():
@@ -414,6 +444,8 @@ class LocalRecognizer(_StoppableProcess):
                     speech_started = True
                     last_voice = now
                 if decoder.AcceptWaveform(frames):
+                    if cancelled():
+                        return ""
                     text = json.loads(decoder.Result()).get("text", "")
                     if isinstance(text, str) and text.strip():
                         return text.strip()[:4000]

@@ -40,7 +40,7 @@ from nexus.desktop.presentation import (
 from nexus.models.resource_budget import ResourceBudget
 from nexus.security.paths import PathSecurity
 from nexus.voice import LocalRecognizer, LocalSpeaker, VoiceError
-from nexus.voice.speech_text import readable_model_text, speech_from_model_text
+from nexus.voice.speech_text import readable_model_text, speech_from_model_text, spoken_visual_notice
 from nexus.voice.wake import extract_utterance
 from nexus.vision import LocalVision, VisionError, VisionInputError
 from nexus.vision.camera_stream import CameraStream
@@ -1669,7 +1669,7 @@ class DesktopWindow:
         if self._listening:
             self._listen_generation += 1
             self.recognizer.stop()
-        if not self._say_response(message):
+        if not self._say_response(spoken_visual_notice(message)):
             self._start_listening()
 
     def _show_camera_frame(self, frame: bytes, source: str = "camera") -> None:
