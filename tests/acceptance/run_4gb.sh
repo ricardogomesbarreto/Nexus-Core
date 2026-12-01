@@ -15,7 +15,12 @@ for attempt in {1..60}; do
   sleep 1
 done
 ollama pull qwen3:1.7b
-timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py
+desktop_report="$(mktemp)"
+trap 'rm -f "$desktop_report"; cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat || true' EXIT
+timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py | tee "$desktop_report"
+# Capture the latency verdict without suppressing the remaining real tests.
+latency_status=0
+python3 tests/acceptance/quality_gate.py "$desktop_report" || latency_status=$?
 # Same runner, same model, alternating paired policy trials.
 timeout 6m python3 tests/acceptance/paired_text_4gb.py
 # Real Humanizer revision and article outline before vision.
@@ -34,3 +39,6 @@ timeout 12m python3 tests/acceptance/multimodal_4gb.py
 cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat
 test "$(awk '$1=="oom_kill"{print $2}' /sys/fs/cgroup/memory.events)" = 0
 test "$(awk '$1=="oom"{print $2}' /sys/fs/cgroup/memory.events)" = 0
+
+# All earlier functional tests and OOM checks must pass as well.
+test "$latency_status" = 0
