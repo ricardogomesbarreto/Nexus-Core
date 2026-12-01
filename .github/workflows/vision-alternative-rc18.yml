@@ -1,4 +1,4 @@
-name: Experimental vision alternative RC32
+name: Experimental vision alternative RC33
 on:
   pull_request:
   workflow_dispatch:
@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   qwen-vision:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'release/0.9.21rc32'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'release/0.9.21rc33'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:

@@ -474,3 +474,41 @@ def test_voice_cancel_terminates_and_escalates_only_own_process():
     assert LocalSpeaker._communicate_speech(process, "Não enviar", lambda: True) is False
     assert process.terminated and process.killed
     assert process.poll() == -9
+
+
+def test_rc33_voice_serializes_workers_and_cancels_queued_request(monkeypatch):
+    from threading import Event, Thread
+    speaker = LocalSpeaker()
+    started, release, queued_cancelled = Event(), Event(), Event()
+    calls = []
+    def speak_locked(text, voice, *, cancelled=None):
+        calls.append(text)
+        if text == "primeiro":
+            started.set()
+            assert release.wait(3)
+    monkeypatch.setattr(speaker, "_speak_locked", speak_locked)
+    first = Thread(target=speaker.speak, args=("primeiro",))
+    second = Thread(target=speaker.speak, args=("segundo",),
+                    kwargs={"cancelled": queued_cancelled.is_set})
+    first.start()
+    try:
+        assert started.wait(1)
+        second.start()
+        queued_cancelled.set()
+        second.join(1)
+        assert not second.is_alive()
+        assert calls == ["primeiro"]
+    finally:
+        release.set()
+        first.join(3)
+        if second.ident is not None:
+            second.join(3)
+    speaker.speak("terceiro")
+    assert calls == ["primeiro", "terceiro"]
+
+
+def test_rc33_cancelled_recognition_does_not_load_model(monkeypatch):
+    recognizer = LocalRecognizer()
+    monkeypatch.setattr(recognizer, "_load_model",
+                        lambda: pytest.fail("Vosk carregado após cancelamento"))
+    assert recognizer.recognize_continuous(lambda: True) == ""

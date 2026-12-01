@@ -10,20 +10,24 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc32; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc32-722F37">
+  <img alt="Código v0.9.21rc33; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc33-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
 
+## v0.9.21-rc.33 — voz local e cancelamento
+
+**Candidata mais recente — [branch RC33](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc33), sem release oficial ainda.** Serializa síntese e reprodução para evitar sobreposição de processos Piper/RHVoice/eSpeak durante cancelamento e retomada; espera cancelável de até 3 s. Escuta cancelada antes do início não carrega Vosk. Diagnósticos visuais mantêm detalhes na conversa e usam mensagem falada curta. [Notas](docs/RELEASE_NOTES_v0.9.21rc33.md). CI e aceite físico pendentes (#128).
+
 ## v0.9.21-rc.32 — captura MJPEG e OCR adaptativo
 
-**Candidata mais recente — código em [branch RC32](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc32), sem release oficial ainda.** Captura de foto prefere MJPEG (1280×720 para OCR, 640×480 para objetos), com uma tentativa compatível adicional em falha ou quadro preto. Cada captura tem prazo de 8 s. OCR de câmera pode repetir uma vez com contraste e PSM6, selecionando apenas uma leitura de maior confiança e sem perda de extensão textual. Proteção de memória visual mantida; diagnóstico mostra mínimo estimado. RC31: 2002 testes aprovados, CI principal reprovada em Moondream; pico desktop 3,39 GB, zero OOM. [Notas](docs/RELEASE_NOTES_v0.9.21rc32.md). CI e aceite físico pendentes.
+**Código em [branch RC32](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc32), sem release oficial ainda.** Captura de foto prefere MJPEG (1280×720 para OCR, 640×480 para objetos), com uma tentativa compatível adicional em falha ou quadro preto. Cada captura tem prazo de 8 s. OCR de câmera pode repetir uma vez com contraste e PSM6, selecionando apenas uma leitura de maior confiança e sem perda de extensão textual. Proteção de memória visual mantida; diagnóstico mostra mínimo estimado. RC31: 2002 testes aprovados, CI principal reprovada em Moondream; pico desktop 3,39 GB, zero OOM. [Notas](docs/RELEASE_NOTES_v0.9.21rc32.md). CI e aceite físico pendentes.
 
 ## Histórico das candidatas
 
-RC01–13 possuem prereleases oficiais; RC14–32 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
+RC01–13 possuem prereleases oficiais; RC14–33 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
 
 ## Requisitos oficiais de hardware
 
