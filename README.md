@@ -17,15 +17,19 @@
 
 # Nexus Core
 
+## v0.9.21-rc.33 — voz local e cancelamento
+
+**Candidata mais recente — [branch RC33](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc33), sem release oficial ainda.** Serialização de síntese e reprodução com espera cancelável de até 3 s; escuta cancelada antes do início não carrega Vosk. Diagnóstico visual completo no chat, resumo curto na voz. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc33/docs/RELEASE_NOTES_v0.9.21rc33.md). CI e aceite físico pendentes (#128).
+
 ## v0.9.21-rc.32 — captura MJPEG e OCR adaptativo
 
-**Candidata mais recente — código em [branch RC32](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc32), sem release oficial ainda.** Captura de foto prefere MJPEG (1280×720 para OCR, 640×480 para objetos), com uma tentativa compatível adicional em falha ou quadro preto. Cada captura tem prazo de 8 s. OCR de câmera pode repetir uma vez com contraste e PSM6, selecionando apenas uma leitura de maior confiança e sem perda de extensão textual. Proteção de memória visual mantida; diagnóstico mostra mínimo estimado. RC31: 2002 testes aprovados, CI principal reprovada em Moondream; pico desktop 3,39 GB, zero OOM. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc32/docs/RELEASE_NOTES_v0.9.21rc32.md). CI e aceite físico pendentes.
+**Código em [branch RC32](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc32), sem release oficial ainda.** Captura de foto prefere MJPEG (1280×720 para OCR, 640×480 para objetos), com uma tentativa compatível adicional em falha ou quadro preto. Cada captura tem prazo de 8 s. OCR de câmera pode repetir uma vez com contraste e PSM6, selecionando apenas uma leitura de maior confiança e sem perda de extensão textual. Proteção de memória visual mantida; diagnóstico mostra mínimo estimado. RC31: 2002 testes aprovados, CI principal reprovada em Moondream; pico desktop 3,39 GB, zero OOM. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc32/docs/RELEASE_NOTES_v0.9.21rc32.md). CI e aceite físico pendentes.
 
 ## Histórico das candidatas
 
-**Atenção:** o código da branch `main` continua na RC13. As versões RC14–32 são disponibilizadas nas branches indicadas; não foram integradas à main.
+**Atenção:** o código da branch `main` continua na RC13. As versões RC14–33 são disponibilizadas nas branches indicadas; não foram integradas à main.
 
-RC01–13 possuem prereleases oficiais; RC14–32 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
+RC01–13 possuem prereleases oficiais; RC14–33 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
 
 ## v0.9.21-rc.31 — recuperação de memória entre revisões
 
