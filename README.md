@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc34; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc34-722F37">
+  <img alt="Código v0.9.21rc35; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc35-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## v0.9.21-rc.35 — runtime integrado e prioridade visual Qwen
+
+**Candidata corretiva, não estável — [branch RC35](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc35).** Qwen3.5:0.8b é preferido no Eco se já instalado, respeitando seleção explícita. O ensaio integrado de 4 GB usa o runtime Ollama 0.40.17 com SHA256 conferido e o Qwen; Moondream permanece em ensaio separado de compatibilidade legado, sem ocultar falhas. Prompt conciso menor, metas de latência, memória e responsividade inalteradas. RC34: 2021 testes aprovados, Qwen 5/5, Moondream 2/5, gate de desempenho reprovado. [Notas](docs/RELEASE_NOTES_v0.9.21rc35.md). CI e aceite físico pendentes.
 
 ## v0.9.21-rc.34 — gate de homologação e visão fundamentada
 
@@ -31,7 +35,7 @@
 
 ## Histórico das candidatas
 
-RC01–13 possuem prereleases oficiais; RC14–34 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
+RC01–13 possuem prereleases oficiais; RC14–35 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
 
 ## Requisitos oficiais de hardware
 

@@ -369,6 +369,10 @@ class LocalVision:
         if not isinstance(installed, list):
             raise VisionError("Não foi possível consultar os modelos do Ollama.")
         names = [name for name in installed if isinstance(name, str)]
+        # Prefer the experimentally validated compact model when already
+        # installed. Never pull models or override an explicit selection.
+        if not explicit and self.resource_budget.mode == "eco" and "qwen3.5:0.8b" in names:
+            return "qwen3.5:0.8b"
         if candidate in names:
             if not candidate.startswith(self.VISION_MODEL_PREFIXES):
                 raise VisionError(

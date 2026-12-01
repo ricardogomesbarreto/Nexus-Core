@@ -1,0 +1,12 @@
+FROM ubuntu:24.04
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl python3-venv tesseract-ocr tesseract-ocr-por tesseract-ocr-eng fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+# Only the CPU runtime is needed in the bounded desktop trial.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+RUN curl -fsSL --retry 3 https://github.com/ollama/ollama/releases/download/v0.11.10/ollama-linux-amd64.tgz | tar -xz -C /usr --exclude='*cuda*' --exclude='*rocm*'
+WORKDIR /app
+COPY . .
+RUN python3 -m venv /opt/nexus && /opt/nexus/bin/pip install --no-cache-dir '.[vision]'
+ENV PATH="/opt/nexus/bin:$PATH"
+ENV NEXUS_RESOURCE_PROFILE=eco PYTHONPATH=/app NEXUS_EXPERIMENTAL_VISION=moondream:latest OLLAMA_NUM_PARALLEL=1
+CMD ["bash","tests/acceptance/run_vision_legacy.sh"]

@@ -695,3 +695,16 @@ def test_rc32_camera_ocr_selects_better_contrast_pass(monkeypatch):
     answer = service.describe_camera_text(image_bytes())
     assert len(calls) == 2 and calls[1][-3:] == ["--psm", "6", "tsv"]
     assert answer["ocr_mean_word_confidence"] == 92 and not answer["ocr_uncertain"]
+
+
+def test_rc35_eco_prefers_validated_qwen_when_installed(monkeypatch):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    monkeypatch.delenv("NEXUS_VISION_MODEL", raising=False)
+    class Inventory:
+        def list_models(self):
+            return ["moondream:latest", "gemma3:4b", "qwen3.5:0.8b"]
+    service = LocalVision(Settings(), transport=Inventory())
+    assert service._installed_vision_model(None) == "qwen3.5:0.8b"
+    assert service._installed_vision_model("moondream:latest") == "moondream:latest"
+    monkeypatch.setenv("NEXUS_VISION_MODEL", "gemma3:4b")
+    assert service._installed_vision_model(None) == "gemma3:4b"
