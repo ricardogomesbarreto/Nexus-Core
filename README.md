@@ -17,6 +17,10 @@
 
 # Nexus Core
 
+## v0.9.21-rc.35 — runtime integrado e prioridade visual Qwen
+
+**Candidata corretiva, não estável — [branch RC35](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc35).** Qwen3.5:0.8b preferido no Eco se já instalado; ensaio integrado com runtime verificado, Moondream em teste legado separado. Metas RC34 mantidas. RC34: 2021 testes aprovados, Qwen 5/5, Moondream 2/5, latência e UI reprovadas. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc35/docs/RELEASE_NOTES_v0.9.21rc35.md). CI e aceite físico pendentes.
+
 ## v0.9.21-rc.34 — gate de homologação e visão fundamentada
 
 **Candidata de homologação, não estável — [branch RC34](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc34).** Gate executável de latência, UI, RAM e cancelamentos; Qwen recebe instrução geral de grounding. Testes reais e zero OOM mantidos. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc34/docs/RELEASE_NOTES_v0.9.21rc34.md). CI e aceite físico pendentes (#128).
@@ -31,9 +35,9 @@
 
 ## Histórico das candidatas
 
-**Atenção:** o código da branch `main` continua na RC13. As versões RC14–34 são disponibilizadas nas branches indicadas; não foram integradas à main.
+**Atenção:** o código da branch `main` continua na RC13. As versões RC14–35 são disponibilizadas nas branches indicadas; não foram integradas à main.
 
-RC01–13 possuem prereleases oficiais; RC14–34 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
+RC01–13 possuem prereleases oficiais; RC14–35 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
 
 ## v0.9.21-rc.31 — recuperação de memória entre revisões
 
