@@ -644,7 +644,7 @@ def test_camera_text_uses_native_detail_and_sparse_segmentation(monkeypatch):
     service = LocalVision(Settings())
     monkeypatch.setattr("nexus.vision.local.shutil.which", lambda _: "/usr/bin/tesseract")
     def run(command, image, is_cancelled):
-        assert command[-3:] == ["--psm", "11", "tsv"]
+        assert command[-3:] in (["--psm", "11", "tsv"], ["--psm", "6", "tsv"])
         with Image.open(io.BytesIO(image)) as photo:
             assert photo.mode == "RGB"
         return subprocess.CompletedProcess(command, 0, stdout=(
@@ -658,3 +658,36 @@ def test_camera_text_uses_native_detail_and_sparse_segmentation(monkeypatch):
     assert result["ocr_mean_word_confidence"] == 63.3
     assert result["ocr_uncertain"] is True
     assert "Leitura incerta" in result["description"]
+
+
+def test_rc32_camera_prefers_mjpeg_then_recovers_dark_frame(monkeypatch):
+    service = LocalVision(Settings())
+    monkeypatch.setattr("nexus.vision.local.shutil.which", lambda _: "/usr/bin/ffmpeg")
+    blank = io.BytesIO()
+    Image.new("RGB", (100, 80), "black").save(blank, "PNG")
+    calls = []
+    def capture(args, **kwargs):
+        calls.append((args, kwargs))
+        return blank.getvalue() if len(calls) == 1 else image_bytes()
+    service._capture = capture
+    assert service.camera(0, preserve_text=True) == image_bytes()
+    assert len(calls) == 2 and "mjpeg" in calls[0][0] and "1280x720" in calls[0][0]
+    assert "-input_format" not in calls[1][0]
+    assert all(kwargs["timeout"] == 8 for _, kwargs in calls)
+
+
+def test_rc32_camera_ocr_selects_better_contrast_pass(monkeypatch):
+    import subprocess
+    service = LocalVision(Settings())
+    monkeypatch.setattr("nexus.vision.local.shutil.which", lambda _: "/usr/bin/tesseract")
+    calls = []
+    def run(command, image, is_cancelled):
+        calls.append(command)
+        score = 35 if len(calls) == 1 else 92
+        data = ("level\tpage_num\tblock_num\tpar_num\tline_num\tconf\ttext\n"
+                f"5\t1\t1\t1\t1\t{score}\tNEXUS\n").encode()
+        return subprocess.CompletedProcess(command, 0, stdout=data)
+    monkeypatch.setattr(service, "_run_ocr", run)
+    answer = service.describe_camera_text(image_bytes())
+    assert len(calls) == 2 and calls[1][-3:] == ["--psm", "6", "tsv"]
+    assert answer["ocr_mean_word_confidence"] == 92 and not answer["ocr_uncertain"]
