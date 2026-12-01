@@ -17,6 +17,89 @@
 
 # Nexus Core
 
+## v0.9.21-rc.32 — captura MJPEG e OCR adaptativo
+
+**Candidata mais recente — código em [branch RC32](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc32), sem release oficial ainda.** Captura de foto prefere MJPEG (1280×720 para OCR, 640×480 para objetos), com uma tentativa compatível adicional em falha ou quadro preto. Cada captura tem prazo de 8 s. OCR de câmera pode repetir uma vez com contraste e PSM6, selecionando apenas uma leitura de maior confiança e sem perda de extensão textual. Proteção de memória visual mantida; diagnóstico mostra mínimo estimado. RC31: 2002 testes aprovados, CI principal reprovada em Moondream; pico desktop 3,39 GB, zero OOM. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc32/docs/RELEASE_NOTES_v0.9.21rc32.md). CI e aceite físico pendentes.
+
+## Histórico das candidatas
+
+**Atenção:** o código da branch `main` continua na RC13. As versões RC14–32 são disponibilizadas nas branches indicadas; não foram integradas à main.
+
+RC01–13 possuem prereleases oficiais; RC14–32 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
+
+## v0.9.21-rc.31 — recuperação de memória entre revisões
+
+O Eco agora permite até 5 s para recuperar RAM após uma inferência própria mesmo com `keep_alive=0s`; a margem de 512 MiB e a rejeição por falta de memória continuam intactas. O Humanizer distingue falta de memória na segunda tentativa de rejeição por conteúdo; a CLI informa RAM disponível e preservação do original. Testes com relógio simulado cobrem recuperação, pressão persistente e cancelamento. RC30: 1998 testes aprovados, mediana 4,850/6,619 s, UI 52 ms, pico desktop 3,33 GB, 0 OOM; Qwen3.5 5/5, Moondream 2/5. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc31/docs/RELEASE_NOTES_v0.9.21rc31.md). CI e aceite físico pendentes (#128).
+
+## v0.9.21-rc.30 — inferência Eco e revisão com retry limitado
+
+Proteção por tamanho do modelo em todo perfil Eco; reutilização curta condicionada à RAM. Respostas opt-in usam política concisa no Eco. Revisão por IA tenta uma única vez com prompt alternativo apenas em caso de eco, preservando validação. Benchmark registra pico cgroup e tentativas. RC29: 1991 testes aprovados, mediana 6,604/8,814 s, UI 34 ms, escrita e visão reprovadas. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc30/docs/RELEASE_NOTES_v0.9.21rc30.md). CI e aceite físico pendentes (#128).
+
+## v0.9.21-rc.29 — ícone oficial da aplicação
+
+Ícone vermelho fornecido pelo autor, derivado do PNG original em versão transparente otimizada de 96 × 96 px, incluído no pacote. Tk e atalho XDG usam o mesmo arquivo; execute `python -I -m nexus.desktop.identity --install` na candidata para atualizar o atalho existente gerenciado. Nome NEXUS CORE e classe Nexus core preservados. RC28: 1991 testes aprovados; interface 48 ms, resposta mediana 10,652 s, revisão real rejeitada e visão 4/5. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc29/docs/RELEASE_NOTES_v0.9.21rc29.md). CI e aceite físico pendentes (#128).
+
+## v0.9.21-rc.28 — identidade GNOME com espaço
+
+A classe X11 agora é `Nexus core` e o atalho XDG apresenta `Name=NEXUS CORE` e `StartupWMClass=Nexus core`. Instalação gerenciada registra o atalho; para testes de uma candidata em venv, execute explicitamente `python -I -m nexus.desktop.identity --install` usando o Python da candidata. O atalho de teste inicia essa versão, sem mudar a instalação gerenciada. O instalador gerenciado restaura seu próprio destino. Corrigido mock de Tk sem suporte aos argumentos de identidade. RC27: 1987 testes aprovados, 1 falha de mock, visão 4/5. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc28/docs/RELEASE_NOTES_v0.9.21rc28.md). CI e aceite físico pendentes (#128).
+
+## v0.9.21-rc.27 — identidade gráfica e regressões
+
+A janela Tk usa identidade NEXUS CORE, com classe Nexuscore no X11; o comando `nexus-core` permanece compatível. CI passa a verificar a identidade na janela real. Corrigido teste de amostra de estilo que ainda interpretava o prompt como JSON. Rascunho curto limitado a 35 palavras e 128 tokens, com aceitação exigindo fim completo. RC26: 1986 testes aprovados e um teste de contrato de prompt falhou; visão 4/5. Aceite físico e CI pendentes (#128). [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc27/docs/RELEASE_NOTES_v0.9.21rc27.md).
+
+## v0.9.21-rc.26 — revisão validada e detalhe visual
+
+RC26 corrige o formato do prompt de revisão, valida a saída e rejeita eco do texto original. Mantém proteção literal, regras locais e diagnóstico `--model-only`. Qwen compacto recebe detalhe visual limitado a 640 px; rascunhos têm orçamento de saída menor. RC25: 1986 testes aprovados, revisão real reprovada, Qwen 4/5, resposta mediana 10,813 s. Melhorias RC26 ainda não homologadas. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc26/docs/RELEASE_NOTES_v0.9.21rc26.md). CI e aceite físico pendentes (#128).
+
+## v0.9.21-rc.25 — revisão conservadora e confiança OCR
+
+Revisão por modelo usa texto original e instruções curtas; regras locais preservam literais e `--model-only` testa IA. OCR de câmera usa TSV e sinaliza confiança inferior a 70. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc25/docs/RELEASE_NOTES_v0.9.21rc25.md). CI e aceite físico pendentes.
+
+## v0.9.21-rc.24 — preservação de literais e resolução nativa
+
+Revisão usa marcadores reversíveis e valida sua restauração; mantém rejeição de literais alterados e distingue marcador inválido. OCR da webcam não amplia artificialmente a resolução e usa segmentação PSM11. RC23 visual alternativa aprovou 5/5 novamente; CI principal falhou na revisão real. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc24/docs/RELEASE_NOTES_v0.9.21rc24.md). CI e aceite físico pendentes (#128).
+
+## v0.9.21-rc.23 — contexto de escrita e diagnóstico
+
+Contexto de escrita explícita ECO até 1536 tokens e saída até 192, sem alterar os limites da conversa comum. Diagnósticos distinguem truncamento e alteração de literais protegidos; validação permanece obrigatória. RC22: 1979 testes aprovados, ensaio integral reprovado na revisão real; Qwen alternativo aprovou 5/5 imagens em ensaio isolado de 4 GB. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc23/docs/RELEASE_NOTES_v0.9.21rc23.md). CI e aceite físico pendentes (#128).
+
+## v0.9.21-rc.22 — correções do aceite físico
+
+Revisão conservadora local para abertura redundante específica, com preservação literal; demais revisões continuam pelo modelo. Instruções compactas de escrita e diagnóstico de revisão melhorado. OCR de foto explícita usa cinza, contraste e segmentação de bloco. Corrige regressão de nomenclatura do README sem alterar testes. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc22/docs/RELEASE_NOTES_v0.9.21rc22.md). CI e aceite físico pendentes (#128).
+
+## v0.9.21-rc.21 — manuscritos, visão e armazenamento
+
+OCR de webcam preserva até 1536 pixels; descrições truncadas são sinalizadas. Área local de manuscritos (`python -m nexus.agent.manuscript`) cria projetos, gera prévia Humanizer, guarda seções e referências fornecidas pelo autor e exporta Markdown sem sobrescrever. Conversão opcional de documentos por ação autorizada; extração explícita de texto PDF disponível. Diagnóstico `python -m nexus.platforms.storage` é somente leitura e protege current/previous, sem excluir versões. [Notas e comandos](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc21/docs/RELEASE_NOTES_v0.9.21rc21.md). Normalização bibliográfica, limpeza efetiva, redução de dependências e metas de latência ainda pendentes. CI e gate #128 pendentes.
+
+## v0.9.21-rc.20 — escrita natural e Humanizer
+
+Adaptação local do Humanizer 4.0.0 (MIT, Siqi Chen), sem modelo extra. Respostas usam orientação natural concisa. Comandos de escrita: `/humanizer`, `/revisar`, `/artigo`, `/livro`, `/capitulo`, `/relatorio`, `/email`, `/sumario`, `/aula`. Escrita por seções; revisão de até 320 caracteres e contexto de criação até 600. Verifica elementos literais e sinaliza truncamento; não inventa fontes, não modifica arquivos nem garante preservação semântica. [Notas e licença](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc20/docs/RELEASE_NOTES_v0.9.21rc20.md). CI e gate #128 pendentes; hardware 4/8/16 GB preservado.
+
+## v0.9.21-rc.19 — teste físico e alternativa visual
+
+Qwen3.5 0.8B pode ser selecionado explicitamente em `NEXUS_VISION_MODEL=qwen3.5:0.8b` ou `--vision-model qwen3.5:0.8b`, com Ollama compatível, contexto 2048 e think=false. Não substitui automaticamente o Moondream. RC18: Moondream 2/5 e Qwen experimental 4/5 imagens, ambos com falha no foguete. [Notas e protocolo físico](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc19/docs/RELEASE_NOTES_v0.9.21rc19.md). CI e aceite físico pendentes; política 4/8/16 GB preservada.
+
+## v0.9.21-rc.18 — recuperação visual e fotografias reais
+
+Moondream utiliza geração nativa primeiro; em resposta vazia, uma tentativa adicional após recuperar memória (até 8 s, dentro do prazo original). A RC16 aprovou captura FFmpeg sintética e Vosk, mas a segunda inferência falhou por falta de RAM. A suíte passa a testar cinco imagens (duas cores e três fotografias públicas com SHA256), mais OCR, e registra memória/OOM mesmo em falha. Qwen3.5 0.8B é avaliado em CI experimental separada com runtime oficial fixado, sem mudar o modelo de produção. [Notas e protocolo de homologação física](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc18/docs/RELEASE_NOTES_v0.9.21rc18.md). Meta 4/8/16 GB preservada; CI e gate #128 pendentes.
+
+## v0.9.21-rc.17 — compatibilidade visual nativa
+
+Moondream com resposta vazia via chat streaming recebe uma tentativa pela API nativa de geração (template Question/Answer), mantendo a mesma foto, pergunta, modelo, proteção de memória e prazo restante. Fluxo NDJSON limitado e cancelamento entre trechos; sem envio externo. A RC15 passou em 1.948 testes, com mediana de primeiro texto 2,422 s e total 8,754 s, porém a inferência visual real falhou. A RC17 preserva os testes de captura sintética e inferência real. [Notas da RC17](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc17/docs/RELEASE_NOTES_v0.9.21rc17.md). CI e webcam física pendentes (#128).
+
+## v0.9.21-rc.16 — captura fotográfica e recuperação visual
+
+FFmpeg redimensiona a foto autorizada antes da codificação; quadros pretos/corrompidos da prévia são rejeitados antes de inferência. Moondream com resposta vazia via streaming recebe uma única tentativa sem streaming, com a mesma imagem e pergunta, tempo restante, cancelamento e proteção de memória. A RC14 corrigida aprovou Vosk real (5/5 palavras sintéticas em 0,893 s), mas a inferência visual real falhou com descrição vazia. A RC16 acrescenta ensaio de captura FFmpeg sintética sem webcam. [Notas da RC16](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc16/docs/RELEASE_NOTES_v0.9.21rc16.md). CI e aceite físico pendentes (#128).
+
+## v0.9.21-rc.15 — otimização textual controlada
+
+Conversação ECO compacta usa uma diretriz de concisão, mantendo limites de tokens e explicações detalhadas quando pedidas. Benchmark pareado no mesmo executor compara quatro perguntas com e sem a diretriz, alternando ordem e descarregando o modelo antes de cada chamada. A RC14 inicial passou pela conversação, OCR e Piper, mas falhou ao validar o arquivo Vosk legado; a validação foi corrigida no PR #129. [Notas e metodologia](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc15/docs/RELEASE_NOTES_v0.9.21rc15.md). Metas de 3 s/8 s e aceite físico não estão comprovados; gate #128.
+
+## v0.9.21-rc.14 — homologação final e requisitos
+
+A suíte de 4 GB passa a incluir Vosk PT-BR real com áudio sintético e duas imagens sintéticas para Moondream real, em sequência após conversação, OCR e Piper. O gate final de estabilidade está na [issue #128](https://github.com/ricardogomesbarreto/Nexus-Core/issues/128), complementando #119 e #114. [Notas da RC14](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc14/docs/RELEASE_NOTES_v0.9.21rc14.md). CI e aceite físico pendentes; a versão estável requer evidência de hardware real.
+
+
 ## v0.9.21-rc.13 — diagnóstico de hardware e preparação operacional
 
 Diagnóstico passivo: `python -m nexus.platforms.hardware`. Exibe RAM efetiva/disponível, CPUs lógicas, arquitetura, espaço livre no volume pessoal, perfil e alertas. O instalador informa o diagnóstico antes de instalar pacotes. Recomendações de engenharia: mínimo ECO 4 GB RAM/2 núcleos/15 GiB livres em SSD; recomendado 8 GB/4 núcleos e 8 threads/30 GiB livres; ideal 16 GB/8 núcleos/60 GiB livres. Ubuntu 24.04 LTS é a referência de CI; Python 3.12+. GPU opcional. A RC12 passou em 1.933 testes, pico de 3,36 GB e zero OOM, sem homologação física integral. [Notas e requisitos](docs/RELEASE_NOTES_v0.9.21rc13.md).
