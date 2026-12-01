@@ -17,9 +17,13 @@
 
 # Nexus Core
 
+## v0.9.21-rc.34 — gate de homologação e visão fundamentada
+
+**Candidata de homologação, não estável — [branch RC34](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc34).** Gate executável de latência, UI, RAM e cancelamentos; Qwen recebe instrução geral de grounding. Testes reais e zero OOM mantidos. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc34/docs/RELEASE_NOTES_v0.9.21rc34.md). CI e aceite físico pendentes (#128).
+
 ## v0.9.21-rc.33 — voz local e cancelamento
 
-**Candidata mais recente — [branch RC33](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc33), sem release oficial ainda.** Serialização de síntese e reprodução com espera cancelável de até 3 s; escuta cancelada antes do início não carrega Vosk. Diagnóstico visual completo no chat, resumo curto na voz. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc33/docs/RELEASE_NOTES_v0.9.21rc33.md). CI e aceite físico pendentes (#128).
+**Código em [branch RC33](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc33), sem release oficial ainda.** Serialização de síntese e reprodução com espera cancelável de até 3 s; escuta cancelada antes do início não carrega Vosk. Diagnóstico visual completo no chat, resumo curto na voz. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc33/docs/RELEASE_NOTES_v0.9.21rc33.md). CI e aceite físico pendentes (#128).
 
 ## v0.9.21-rc.32 — captura MJPEG e OCR adaptativo
 
@@ -27,9 +31,9 @@
 
 ## Histórico das candidatas
 
-**Atenção:** o código da branch `main` continua na RC13. As versões RC14–33 são disponibilizadas nas branches indicadas; não foram integradas à main.
+**Atenção:** o código da branch `main` continua na RC13. As versões RC14–34 são disponibilizadas nas branches indicadas; não foram integradas à main.
 
-RC01–13 possuem prereleases oficiais; RC14–33 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
+RC01–13 possuem prereleases oficiais; RC14–34 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
 
 ## v0.9.21-rc.31 — recuperação de memória entre revisões
 
