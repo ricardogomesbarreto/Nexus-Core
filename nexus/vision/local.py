@@ -176,14 +176,14 @@ class LocalVision:
         )
 
     @classmethod
-    def _capture(cls, command: list[str], *, max_edge: int | None = None) -> bytes:
+    def _capture(cls, command: list[str], *, max_edge: int | None = None, timeout: int | None = None) -> bytes:
         # No shell; stdout is an anonymous OS temporary file, not a saved screenshot.
         # Bounded subprocess runtime and file size prevent unbounded pipe allocation.
         try:
             with tempfile.TemporaryFile(mode="w+b") as output:
                 result = subprocess.run(
                     command, stdin=subprocess.DEVNULL, stdout=output,
-                    stderr=subprocess.DEVNULL, timeout=cls.CAPTURE_TIMEOUT,
+                    stderr=subprocess.DEVNULL, timeout=min(timeout or cls.CAPTURE_TIMEOUT, cls.CAPTURE_TIMEOUT),
                     check=False, preexec_fn=cls._limit_capture_output,
                 )
                 if result.returncode != 0:
@@ -303,33 +303,42 @@ class LocalVision:
         if not binary:
             raise VisionError("Captura de câmera exige FFmpeg.")
         edge = self.MODEL_IMAGE_EDGE if preserve_text else self.resource_budget.vision_edge
-        try:
-            # Let the webcam settle its automatic exposure; only the later
-            # frame is retained. No continuous preview or disk recording.
-            image = self._capture([
-                binary, "-hide_banner", "-loglevel", "error", "-nostdin",
-                "-f", "video4linux2", "-i", f"/dev/video{index}",
-                "-filter_threads", "1",
-                "-vf", (r"select=gte(n\,8)," +
-                        (f"scale=w='min(iw,{edge})':h='min(ih,{edge})':" if preserve_text
-                         else f"scale={edge}:{edge}:") +
-                        "force_original_aspect_ratio=decrease:force_divisible_by=2"),
-                "-frames:v", "1", "-threads", "1", "-f", "image2pipe", "-vcodec", "png", "pipe:1",
-            ], max_edge=edge)
-            if self._camera_frame_is_dark(image):
-                raise VisionError(
-                    f"A câmera {index} retornou uma imagem praticamente preta. "
-                    "Verifique a tampa/tecla de privacidade, a iluminação "
-                    "e se outro aplicativo está usando a webcam."
-                )
-            return image
-        except VisionError as exc:
-            if "praticamente preta" in str(exc):
+        # One preferred MJPEG still, then at most one compatible retry.
+        # OCR retains native detail; object recognition uses a smaller frame.
+        size = "1280x720" if preserve_text else "640x480"
+        filters = (r"select=gte(n\,8)," +
+                   (f"scale=w='min(iw,{edge})':h='min(ih,{edge})':" if preserve_text
+                    else f"scale={edge}:{edge}:") +
+                   "force_original_aspect_ratio=decrease:force_divisible_by=2")
+        dark = False
+        last_error = None
+        for preferred in (True, False):
+            input_options = (["-input_format", "mjpeg", "-video_size", size, "-framerate", "30"]
+                             if preferred else [])
+            try:
+                image = self._capture([
+                    binary, "-hide_banner", "-loglevel", "error", "-nostdin",
+                    "-f", "video4linux2", *input_options, "-i", f"/dev/video{index}",
+                    "-filter_threads", "1", "-vf", filters if preferred else
+                    filters.replace(r"n\,8", r"n\,16", 1),
+                    "-frames:v", "1", "-threads", "1", "-f", "image2pipe", "-vcodec", "png", "pipe:1",
+                ], max_edge=edge, timeout=8)
+                if not self._camera_frame_is_dark(image):
+                    return image
+                dark = True
+            except VisionInputError:
                 raise
+            except VisionError as exc:
+                last_error = exc
+        if dark:
             raise VisionError(
-                f"A câmera {index} não conseguiu capturar uma foto. "
-                "Verifique permissões, se ela está em uso e o formato V4L2."
-            ) from exc
+                f"A câmera {index} retornou imagem praticamente preta após duas tentativas. "
+                "Confira iluminação e privacidade."
+            )
+        raise VisionError(
+            f"A câmera {index} não conseguiu capturar uma foto. "
+            "Verifique permissões, se ela está em uso e o formato V4L2."
+        ) from last_error
 
     def prepare_camera_frame(self, image: bytes, *, preserve_text: bool = False) -> bytes:
         """Validate an authorized live JPEG before allowing visual inference."""
@@ -421,7 +430,7 @@ class LocalVision:
             raise VisionMemoryError(
                 f"Memória insuficiente para análise visual no perfil eco: "
                 f"{available} MiB disponíveis, modelo '{model_name}' com "
-                f"{size_mib} MiB em disco. Feche aplicativos pesados ou "
+                f"{size_mib} MiB em disco (mínimo estimado: {size_mib + 512} MiB). Feche aplicativos pesados ou "
                 "configure um modelo visual local menor. Nenhuma imagem foi enviada."
             )
 
@@ -529,12 +538,36 @@ class LocalVision:
             except (OSError, subprocess.TimeoutExpired):
                 result = None
             check_cancelled()
+            confidence = None
+            extracted = ""
             if result is not None and result.returncode == 0:
-                confidence = None
                 if camera_text:
                     extracted, confidence = self._camera_ocr_tsv(result.stdout)
                 else:
                     extracted = result.stdout.decode("utf-8", errors="replace").strip()
+            # A single bounded contrast/block pass for a weak camera OCR result.
+            # Confidence is heuristic: do not trade most of the text for one word.
+            if camera_text and (confidence is None or confidence < 70):
+                from PIL import Image, ImageOps
+                check_cancelled()
+                with Image.open(io.BytesIO(normalized)) as frame:
+                    enhanced = ImageOps.autocontrast(frame.convert("L"), cutoff=1).convert("RGB")
+                    buffer = io.BytesIO()
+                    enhanced.save(buffer, format="PNG")
+                try:
+                    second = self._run_ocr(
+                        [binary, "stdin", "stdout", "-l", "por+eng", "--psm", "6", "tsv"],
+                        buffer.getvalue(), is_cancelled)
+                except (OSError, subprocess.TimeoutExpired):
+                    second = None
+                check_cancelled()
+                if second is not None and second.returncode == 0:
+                    alternate, score = self._camera_ocr_tsv(second.stdout)
+                    if (score is not None and score >= 70
+                            and score >= (confidence or 0) + 10
+                            and len(re.findall(r"\w", alternate)) >= max(1, len(re.findall(r"\w", extracted)))):
+                        extracted, confidence = alternate, score
+            if extracted:
                 if len(re.findall(r"\w", extracted)) >= (1 if explicit else 12):
                     description = ("Texto reconhecido na imagem (OCR local; "
                                    "objetos e layout não foram interpretados):\n\n"
