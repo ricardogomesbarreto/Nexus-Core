@@ -14,6 +14,8 @@ for attempt in {1..60}; do
   if ollama list >/dev/null 2>&1; then break; fi
   sleep 1
 done
+ollama list >/dev/null
+ollama --version
 ollama pull qwen3:1.7b
 desktop_report="$(mktemp)"
 trap 'rm -f "$desktop_report"; cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat || true' EXIT
@@ -34,8 +36,8 @@ timeout 4m python3 tests/acceptance/piper_4gb.py
 # Decode a synthetic Portuguese fixture using actual Vosk; no microphone access.
 timeout 4m python3 tests/acceptance/vosk_4gb.py
 # Exercise real visual inference only after all prior stages release their models.
-timeout 8m ollama pull moondream:latest
-timeout 12m python3 tests/acceptance/multimodal_4gb.py
+timeout 8m ollama pull qwen3.5:0.8b
+NEXUS_EXPERIMENTAL_VISION=qwen3.5:0.8b timeout 12m python3 tests/acceptance/multimodal_4gb.py
 cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat
 test "$(awk '$1=="oom_kill"{print $2}' /sys/fs/cgroup/memory.events)" = 0
 test "$(awk '$1=="oom"{print $2}' /sys/fs/cgroup/memory.events)" = 0
