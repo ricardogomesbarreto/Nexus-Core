@@ -19,41 +19,34 @@ ollama --version
 ollama pull qwen3:1.7b
 desktop_report="$(mktemp)"
 repeat_report="$(mktemp)"
-trap 'rm -f "$desktop_report" "$repeat_report"; cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat || true' EXIT
-timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py | tee "$desktop_report"
-# Capture the latency verdict without suppressing the remaining real tests.
-latency_status=0
-python3 tests/acceptance/quality_gate.py "$desktop_report" || latency_status=$?
-# Same runner, same model, alternating paired policy trials.
-timeout 6m python3 tests/acceptance/paired_text_4gb.py
-# Real Humanizer revision and article outline before vision.
-writing_status=0
-timeout 4m python3 tests/acceptance/writing_4gb.py || writing_status=$?
-# After text-model unload, validate real offline OCR in the same memory budget.
-timeout 2m python3 tests/acceptance/ocr_4gb.py
-# Capture pipeline uses a real FFmpeg synthetic source, never a physical device.
-timeout 2m python3 tests/acceptance/camera_4gb.py
-# Actual neural synthesis, with a WAV validation player instead of physical audio.
-timeout 4m python3 tests/acceptance/piper_4gb.py
-# Decode a synthetic Portuguese fixture using actual Vosk; no microphone access.
-timeout 4m python3 tests/acceptance/vosk_4gb.py
-# Exercise real visual inference only after all prior stages release their models.
-timeout 8m ollama pull qwen3.5:0.8b
-NEXUS_EXPERIMENTAL_VISION=qwen3.5:0.8b timeout 12m python3 tests/acceptance/multimodal_4gb.py
-# Switch repeatedly between real text, model-free OCR and real visual inference.
-mixed_status=0
-timeout 6m python3 tests/acceptance/mixed_4gb.py || mixed_status=$?
-# Reopen the actual desktop after multimodal/voice workloads. Both independent
-# 20-turn sessions must meet the original gate; never average away a failure.
-repeat_status=0
-timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py | tee "$repeat_report"
-python3 tests/acceptance/quality_gate.py "$repeat_report" || repeat_status=$?
-cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat
-test "$(awk '$1=="oom_kill"{print $2}' /sys/fs/cgroup/memory.events)" = 0
-test "$(awk '$1=="oom"{print $2}' /sys/fs/cgroup/memory.events)" = 0
+stage_report="$(mktemp)"
+trap 'rm -f "$desktop_report" "$repeat_report" "$stage_report"; cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat || true' EXIT
 
-# All earlier functional tests and OOM checks must pass as well.
-test "$latency_status" = 0
-test "$writing_status" = 0
-test "$mixed_status" = 0
-test "$repeat_status" = 0
+# Record every stage; a failure never becomes a success because a later test passed.
+# Stop further workloads after any OOM, but still report skipped stages as failures.
+run_stage() {
+  local name="$1" status=0
+  shift
+  if ! awk '$1=="oom" || $1=="oom_kill" { if ($2 != 0) bad=1; n++ } END { exit (bad || n!=2) }' /sys/fs/cgroup/memory.events; then
+    status=125
+  else
+    "$@" || status=$?
+  fi
+  printf '%s\t%s\n' "$name" "$status" >> "$stage_report"
+  printf 'stage=%s exit=%s\n' "$name" "$status"
+}
+run_stage desktop_initial bash -o pipefail -c 'timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py | tee "$1"' _ "$desktop_report"
+run_stage gate_initial python3 tests/acceptance/quality_gate.py "$desktop_report"
+run_stage paired_text timeout 6m python3 tests/acceptance/paired_text_4gb.py
+run_stage writing timeout 4m python3 tests/acceptance/writing_4gb.py
+run_stage ocr timeout 2m python3 tests/acceptance/ocr_4gb.py
+run_stage camera timeout 2m python3 tests/acceptance/camera_4gb.py
+run_stage piper timeout 4m python3 tests/acceptance/piper_4gb.py
+run_stage vosk timeout 4m python3 tests/acceptance/vosk_4gb.py
+run_stage visual_model timeout 8m ollama pull qwen3.5:0.8b
+run_stage vision env NEXUS_EXPERIMENTAL_VISION=qwen3.5:0.8b timeout 12m python3 tests/acceptance/multimodal_4gb.py
+run_stage mixed timeout 6m python3 tests/acceptance/mixed_4gb.py
+run_stage desktop_repeat bash -o pipefail -c 'timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py | tee "$1"' _ "$repeat_report"
+run_stage gate_repeat python3 tests/acceptance/quality_gate.py "$repeat_report"
+cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat
+python3 tests/acceptance/session_gate.py "$stage_report" /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak
