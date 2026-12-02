@@ -17,6 +17,10 @@
 
 # Nexus Core
 
+## v0.9.21-rc.37 — recuperação de rascunhos truncados
+
+**Candidata corretiva, não estável — [branch RC37](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc37).** RC36: 2022 testes aprovados, primeiro desktop 1,325/4,670 s, UI 42 ms, pico 3,08 GB, zero OOM, Qwen 5/5; artigo truncado interrompeu CI. RC37 permite uma regeneração limitada, preservando estado parcial em falha; falha de escrita mantém reprovação sem suprimir demais testes. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc37/docs/RELEASE_NOTES_v0.9.21rc37.md). CI e aceite físico pendentes (#128).
+
 ## v0.9.21-rc.36 — repetibilidade e alternância multimodal
 
 **Candidata de homologação prolongada, não estável — [branch RC36](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc36).** RC35 aprovou CI integrada e Qwen 5/5, 2022 testes, mediana 0,933/7,090 s, UI 45 ms, pico desktop 3,10 GB, zero OOM. RC36 exige três ciclos reais texto/OCR/visão e repetição independente do gate desktop após carga multimodal. Moondream legado 2/5, não homologado. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc36/docs/RELEASE_NOTES_v0.9.21rc36.md). CI e aceite físico pendentes (#128).
@@ -39,9 +43,9 @@
 
 ## Histórico das candidatas
 
-**Atenção:** o código da branch `main` continua na RC13. As versões RC14–36 são disponibilizadas nas branches indicadas; não foram integradas à main.
+**Atenção:** o código da branch `main` continua na RC13. As versões RC14–37 são disponibilizadas nas branches indicadas; não foram integradas à main.
 
-RC01–13 possuem prereleases oficiais; RC14–36 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
+RC01–13 possuem prereleases oficiais; RC14–37 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
 
 ## v0.9.21-rc.31 — recuperação de memória entre revisões
 
