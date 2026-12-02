@@ -18,7 +18,8 @@ ollama list >/dev/null
 ollama --version
 ollama pull qwen3:1.7b
 desktop_report="$(mktemp)"
-trap 'rm -f "$desktop_report"; cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat || true' EXIT
+repeat_report="$(mktemp)"
+trap 'rm -f "$desktop_report" "$repeat_report"; cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat || true' EXIT
 timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py | tee "$desktop_report"
 # Capture the latency verdict without suppressing the remaining real tests.
 latency_status=0
@@ -38,9 +39,19 @@ timeout 4m python3 tests/acceptance/vosk_4gb.py
 # Exercise real visual inference only after all prior stages release their models.
 timeout 8m ollama pull qwen3.5:0.8b
 NEXUS_EXPERIMENTAL_VISION=qwen3.5:0.8b timeout 12m python3 tests/acceptance/multimodal_4gb.py
+# Switch repeatedly between real text, model-free OCR and real visual inference.
+mixed_status=0
+timeout 6m python3 tests/acceptance/mixed_4gb.py || mixed_status=$?
+# Reopen the actual desktop after multimodal/voice workloads. Both independent
+# 20-turn sessions must meet the original gate; never average away a failure.
+repeat_status=0
+timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py | tee "$repeat_report"
+python3 tests/acceptance/quality_gate.py "$repeat_report" || repeat_status=$?
 cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat
 test "$(awk '$1=="oom_kill"{print $2}' /sys/fs/cgroup/memory.events)" = 0
 test "$(awk '$1=="oom"{print $2}' /sys/fs/cgroup/memory.events)" = 0
 
 # All earlier functional tests and OOM checks must pass as well.
 test "$latency_status" = 0
+test "$mixed_status" = 0
+test "$repeat_status" = 0

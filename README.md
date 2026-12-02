@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc35; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc35-722F37">
+  <img alt="Código v0.9.21rc36; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc36-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## v0.9.21-rc.36 — repetibilidade e alternância multimodal
+
+**Candidata de homologação prolongada, não estável — [branch RC36](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc36).** RC35 aprovou CI integrada e Qwen 5/5, com 2022 testes, mediana 0,933/7,090 s, UI 45 ms, pico desktop 3,10 GB e zero OOM. RC36 acrescenta três ciclos reais texto→OCR→visão com verificação de descarregamento e uma segunda sessão desktop de 20 turnos após a carga multimodal; ambos os gates RC34 devem aprovar independentemente. Moondream legado continua em CI separada (RC35 2/5, não homologado). Sem mudança de dependências ou runtime. [Notas](docs/RELEASE_NOTES_v0.9.21rc36.md). CI e aceite físico pendentes (#128).
 
 ## v0.9.21-rc.35 — runtime integrado e prioridade visual Qwen
 
@@ -35,7 +39,7 @@
 
 ## Histórico das candidatas
 
-RC01–13 possuem prereleases oficiais; RC14–35 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
+RC01–13 possuem prereleases oficiais; RC14–36 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
 
 ## Requisitos oficiais de hardware
 
