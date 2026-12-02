@@ -146,9 +146,10 @@ class OllamaProvider:
             messages.append(
                 {
                     "role": "system",
-                    "content": (request.system_prompt + "\nUse 2 a 3 frases curtas; se pedirem detalhes, explique. Não repita a pergunta."
+                    "content": (request.system_prompt + "\nPergunta simples: responda em 1 a 2 frases, até 35 palavras, sem repetir a pergunta. Se pedirem detalhes, explique o necessário."
                                 if budget is not None and budget.mode == "eco"
                                 and request.concise_if_compact and not request.json_mode
+                                and not request.writing_context
                                 else request.system_prompt),
                 }
             )

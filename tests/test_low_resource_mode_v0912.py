@@ -352,7 +352,7 @@ def test_compact_concise_policy_is_opt_in_and_excludes_tools(
                                    concise_if_compact=enabled, json_mode=json_mode))
     payload = transport.calls[0][0]
     assert payload["messages"][0]["content"].startswith("Regra original.")
-    assert ("2 a 3 frases" in payload["messages"][0]["content"]) is expected
+    assert ("até 35 palavras" in payload["messages"][0]["content"]) is expected
     assert payload["options"]["num_predict"] == budget.text_predict
 
 
@@ -439,3 +439,16 @@ def test_recent_unload_wait_is_cancellable(monkeypatch):
     with pytest.raises(ModelProviderError, match="cancelada"):
         provider._compact_keep_alive(budget, streaming=True, is_cancelled=lambda: clock[0] >= 100.2)
     assert clock[0] < 105 and not transport.calls
+
+
+def test_rc39_concise_policy_never_changes_writing_request(monkeypatch):
+    from nexus.models.ollama_provider import OllamaProvider
+    transport = Transport()
+    provider = OllamaProvider(model="tiny", transport=transport)
+    provider.resource_budget = ResourceBudget.detect(requested="eco", total_bytes=4 * GIB,
+                                                      available_bytes=3 * GIB, cores=2)
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+    provider.generate(ModelRequest(prompt="Tema", system_prompt="Escreva uma seção.",
+                                   writing_context=True, concise_if_compact=True))
+    assert transport.calls[0][0]["messages"][0]["content"] == "Escreva uma seção."
+    assert transport.calls[0][0]["options"]["num_predict"] == 192

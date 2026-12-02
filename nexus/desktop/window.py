@@ -149,6 +149,8 @@ class DesktopWindow:
         self._network_events: Queue[str] = Queue()
         self._network_watcher: PassiveConnectivityWatcher | None = None
         self._network_state = None
+        self._last_network_refresh = float("-inf")
+        self._last_progress_second = -1
         self._camera_preview = None
         self._created_image_path: str | None = None
         self._created_image_window = None
@@ -936,6 +938,8 @@ class DesktopWindow:
         """Update one temporary assistant turn on Tk's thread, with bounded text."""
         if self._cancel_requested or self._closing or not self._busy:
             return
+        if self._stream_start is not None and message == self._displayed_preview:
+            return
         self.transcript.configure(state="normal")
         if self._stream_start is None:
             self._stream_start = "preview_start"
@@ -1120,6 +1124,7 @@ class DesktopWindow:
         self._operation_kind = "chat"
         self._operation_started = monotonic()
         self._last_progress_interval = 0
+        self._last_progress_second = -1
         self._chat_source = channel
         self._cancel_requested = False
         live_event("chat", "iniciado", source=channel)
@@ -1929,6 +1934,11 @@ class DesktopWindow:
         except Empty:
             pass
         if getattr(self.app, "connectivity_monitor", None) is not None:
+            # Cached connectivity state does not need a status query every 80 ms.
+            now = monotonic()
+            if now - getattr(self, "_last_network_refresh", float("-inf")) < 1.0:
+                return
+            self._last_network_refresh = now
             try:
                 snapshot = self.app.status().runtime_snapshot()
                 self._set_network_status("online" if snapshot.network_online else "offline")
@@ -1948,7 +1958,10 @@ class DesktopWindow:
         if self._busy and not self._cancel_requested:
             elapsed = int(monotonic() - self._operation_started)
             if elapsed >= 10:
-                self.status.configure(text=f"Ollama processando há {elapsed} s · Cancelar disponível")
+                # A changing label needs only one update per displayed second.
+                if elapsed != getattr(self, "_last_progress_second", -1):
+                    self.status.configure(text=f"Ollama processando há {elapsed} s · Cancelar disponível")
+                    self._last_progress_second = elapsed
                 interval = elapsed // 10
                 if interval > self._last_progress_interval:
                     self._last_progress_interval = interval
@@ -2160,11 +2173,13 @@ class DesktopWindow:
                             )
                         else:
                             live_event("teste", "falhou", source="voz")
-        while True:
-            try:
-                partial_text = self._stream_text.get_nowait()
-            except Empty:
-                break
+        # The producer keeps only the latest cumulative snapshot. Consume at
+        # most one per Tk tick so a fast producer cannot starve other events.
+        try:
+            partial_text = self._stream_text.get_nowait()
+        except Empty:
+            pass
+        else:
             self._show_partial(partial_text)
         while True:
             try:
@@ -2182,6 +2197,12 @@ class DesktopWindow:
                     live_event("ferramenta", "concluido" if tool_result.success else "falhou",
                                tool=tool_result.tool_name)
                 self._clear_partial()
+                # A final reply is authoritative; discard any queued snapshot
+                # of that turn before a new request may start.
+                try:
+                    self._stream_text.get_nowait()
+                except Empty:
+                    pass
                 self._finish_operation()
                 if cancelled or reply.outcome.error_code == "CANCELLED":
                     self._test_voice_reply_pending = False
