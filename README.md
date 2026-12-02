@@ -17,6 +17,10 @@
 
 # Nexus Core
 
+## v0.9.21-rc.36 — repetibilidade e alternância multimodal
+
+**Candidata de homologação prolongada, não estável — [branch RC36](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc36).** RC35 aprovou CI integrada e Qwen 5/5, 2022 testes, mediana 0,933/7,090 s, UI 45 ms, pico desktop 3,10 GB, zero OOM. RC36 exige três ciclos reais texto/OCR/visão e repetição independente do gate desktop após carga multimodal. Moondream legado 2/5, não homologado. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc36/docs/RELEASE_NOTES_v0.9.21rc36.md). CI e aceite físico pendentes (#128).
+
 ## v0.9.21-rc.35 — runtime integrado e prioridade visual Qwen
 
 **Candidata corretiva, não estável — [branch RC35](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc35).** Qwen3.5:0.8b preferido no Eco se já instalado; ensaio integrado com runtime verificado, Moondream em teste legado separado. Metas RC34 mantidas. RC34: 2021 testes aprovados, Qwen 5/5, Moondream 2/5, latência e UI reprovadas. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc35/docs/RELEASE_NOTES_v0.9.21rc35.md). CI e aceite físico pendentes.
@@ -35,9 +39,9 @@
 
 ## Histórico das candidatas
 
-**Atenção:** o código da branch `main` continua na RC13. As versões RC14–35 são disponibilizadas nas branches indicadas; não foram integradas à main.
+**Atenção:** o código da branch `main` continua na RC13. As versões RC14–36 são disponibilizadas nas branches indicadas; não foram integradas à main.
 
-RC01–13 possuem prereleases oficiais; RC14–35 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
+RC01–13 possuem prereleases oficiais; RC14–36 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
 
 ## v0.9.21-rc.31 — recuperação de memória entre revisões
 
