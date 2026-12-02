@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc40; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc40-722F37">
+  <img alt="Código v0.9.21rc41; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc41-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## v0.9.21-rc.41 — consolidação e distribuição
+
+**Candidata de fechamento, não estável — [branch RC41](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc41).** RC40 aprovou 2070 testes, 13/13 etapas, 32 respostas/8 cancelamentos, Qwen 5/5, zero OOM; medianas iniciais 1,320/1,278 s, totais 7,059/7,437 s, UI 32/41 ms. Pico de sessão 3.999.997.952 bytes, praticamente o limite. RC41 preserva o runtime RC40, consolida o histórico com main e acrescenta verificação de wheel, instalação limpa, rollback e atualização em venv descartável. Moondream legado RC40 3/5, não homologado. CI do novo SHA, distribuição e aceite físico pendentes (#128). [Notas](docs/RELEASE_NOTES_v0.9.21rc41.md).
 
 ## v0.9.21-rc.40 — margem de CPU para a interface interativa
 
@@ -55,7 +59,7 @@
 
 ## Histórico das candidatas
 
-RC01–13 possuem prereleases oficiais; RC14–40 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
+RC01–13 possuem prereleases oficiais; RC14–40 foram desenvolvidas em branches candidatas. RC41 consolida esse histórico para integração à main; sua publicação depende da CI do commit integrado. Nenhuma RC equivale a uma release estável. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
 
 ## Requisitos oficiais de hardware
 
