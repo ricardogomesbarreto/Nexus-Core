@@ -27,7 +27,8 @@ python3 tests/acceptance/quality_gate.py "$desktop_report" || latency_status=$?
 # Same runner, same model, alternating paired policy trials.
 timeout 6m python3 tests/acceptance/paired_text_4gb.py
 # Real Humanizer revision and article outline before vision.
-timeout 4m python3 tests/acceptance/writing_4gb.py
+writing_status=0
+timeout 4m python3 tests/acceptance/writing_4gb.py || writing_status=$?
 # After text-model unload, validate real offline OCR in the same memory budget.
 timeout 2m python3 tests/acceptance/ocr_4gb.py
 # Capture pipeline uses a real FFmpeg synthetic source, never a physical device.
@@ -53,5 +54,6 @@ test "$(awk '$1=="oom"{print $2}' /sys/fs/cgroup/memory.events)" = 0
 
 # All earlier functional tests and OOM checks must pass as well.
 test "$latency_status" = 0
+test "$writing_status" = 0
 test "$mixed_status" = 0
 test "$repeat_status" = 0
