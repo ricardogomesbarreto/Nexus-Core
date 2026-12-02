@@ -63,10 +63,14 @@ def main():
             assert window._busy
             first = None
             max_tick = 0.0
+            max_update = 0.0
+            send_seconds = time.monotonic() - start
             last = start
             while window._busy:
+                update_start = time.monotonic()
                 root.update()
                 now = time.monotonic()
+                max_update = max(max_update, now - update_start)
                 max_tick = max(max_tick, now - last)
                 last = now
                 if first is None and window._stream_start is not None:
@@ -83,7 +87,8 @@ def main():
             assert first is not None, "No incremental preview appeared"
             assert len(window.session.history) <= window.session.MAX_TURNS
             print(f"turn={i+1} first_visible_s={first} total_s={now-start:.3f} "
-                  f"max_ui_tick_s={max_tick:.3f} cpu_s={cpu_seconds()-cpu_start:.3f} warm={warm}", flush=True)
+                  f"max_ui_tick_s={max_tick:.3f} max_root_update_s={max_update:.3f} "
+                  f"send_seconds={send_seconds:.3f} cpu_s={cpu_seconds()-cpu_start:.3f} warm={warm}", flush=True)
             ui_ticks.append(max_tick)
             if i not in cancelled_turns:
                 completed_metrics.append((first, now-start))

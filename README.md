@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc39; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc39-722F37">
+  <img alt="Código v0.9.21rc40; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc40-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## v0.9.21-rc.40 — margem de CPU para a interface interativa
+
+**Candidata corretiva, não estável — [branch RC40](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc40).** RC39: 2064 testes, 12/13 etapas, medianas totais 2,933/2,926 s, Qwen 5/5, zero OOM. Única falha integrada: pico UI 68 ms na segunda sessão (limite 50 ms). RC40 limita a um thread a inferência conversacional streaming opt-in no Eco compacto, mantendo escrita, chamadas não streaming, visão, contexto e teto de tokens; acrescenta diagnóstico do tempo de envio e root.update por turno sem alterar a métrica original. Seis casos de regressão. [Notas](docs/RELEASE_NOTES_v0.9.21rc40.md). CI e aceite físico pendentes (#128).
 
 ## v0.9.21-rc.39 — otimização de latência e renderização Tk
 
@@ -51,7 +55,7 @@
 
 ## Histórico das candidatas
 
-RC01–13 possuem prereleases oficiais; RC14–39 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
+RC01–13 possuem prereleases oficiais; RC14–40 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
 
 ## Requisitos oficiais de hardware
 

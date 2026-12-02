@@ -189,6 +189,13 @@ class OllamaProvider:
             payload["options"].update(budget.text_options(
                 request.context_length, request.max_output_tokens,
             ))
+            # Leave CPU scheduling headroom for Tk during interactive compact
+            # conversation. This limits inference threads, not CPU affinity;
+            # the runtime may still have other worker threads.
+            if (budget.compact and on_partial is not None
+                    and request.concise_if_compact and not request.writing_context
+                    and not request.json_mode):
+                payload["options"]["num_thread"] = 1
             if request.writing_context and budget.mode == "eco":
                 # Only short explicit writing requests. Retain the existing
                 # threads, batch, keepalive and memory admission policy.

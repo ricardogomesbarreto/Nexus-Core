@@ -452,3 +452,46 @@ def test_rc39_concise_policy_never_changes_writing_request(monkeypatch):
                                    writing_context=True, concise_if_compact=True))
     assert transport.calls[0][0]["messages"][0]["content"] == "Escreva uma seção."
     assert transport.calls[0][0]["options"]["num_predict"] == 192
+
+
+@pytest.mark.parametrize("mode,gib,streaming,concise,writing,expected", [
+    ("eco", 4, True, True, False, 1),
+    ("eco", 4, True, False, False, 2),
+    ("eco", 4, False, True, False, 2),
+    ("eco", 4, True, True, True, 2),
+    ("eco", 8, True, True, False, 2),
+    ("balanced", 16, True, True, False, 4),
+])
+def test_rc40_compact_interactive_threads_leave_scheduling_headroom(
+        monkeypatch, mode, gib, streaming, concise, writing, expected):
+    from nexus.models.ollama_provider import OllamaProvider
+
+    class StreamingTransport(Transport):
+        def chat_stream(self, *, payload, timeout, on_partial, is_cancelled):
+            result = self.chat(payload=payload, timeout=timeout)
+            on_partial(result["message"]["content"])
+            return result
+
+    budget = ResourceBudget.detect(requested=mode, total_bytes=gib * GIB,
+                                   available_bytes=3 * GIB, cores=4)
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+    transport = StreamingTransport()
+    provider = OllamaProvider(model="tiny", transport=transport)
+    provider.resource_budget = budget
+    request = ModelRequest(prompt="Redes de computadores", think=False,
+                           concise_if_compact=concise, writing_context=writing)
+    seen = []
+    if streaming:
+        result = provider.generate_stream(request, on_partial=seen.append,
+                                          is_cancelled=lambda: False)
+        assert seen == [result.content]
+    else:
+        result = provider.generate(request)
+    options = transport.calls[0][0]["options"]
+    assert result.done and options["num_thread"] == expected
+    assert options["num_batch"] == budget.text_options(request.context_length,
+                                                      request.max_output_tokens)["num_batch"]
+    if writing:
+        assert options["num_predict"] == 192
+    else:
+        assert options["num_predict"] == budget.text_predict
