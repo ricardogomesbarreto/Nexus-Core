@@ -43,7 +43,7 @@ def main():
             system_prompt="Responda em português somente com o resultado numérico.",
             think=False, temperature=0.0, context_length=768,
             max_output_tokens=64, timeout_seconds=45))
-        assert answer.done and not answer.truncated and re.search(number_pattern, answer.content), (
+        assert answer.done and not answer.truncated and re.fullmatch(number_pattern + r"[.!]?", answer.content.strip()), (
             "Text reference did not match", index, answer.content[:120])
         text_seconds = time.monotonic() - started
         wait_unload()
