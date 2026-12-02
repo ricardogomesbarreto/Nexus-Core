@@ -5,7 +5,7 @@ from collections import Counter
 from dataclasses import replace
 from time import monotonic
 
-from nexus.models.contracts import ModelRequest, ModelResponse, ModelProviderResourceError
+from nexus.models.contracts import ModelRequest, ModelResponse, ModelProviderResourceError, ModelError
 
 # Keep the default policy short: the ECO prompt window is only 768 tokens.
 CONVERSATION_STYLE = (
@@ -199,6 +199,44 @@ def complete_revision(source, request, response, generate, *, started, is_cancel
         raise RevisionRejected("retry_memory", "Memória insuficiente para a segunda revisão. Original preservado; libere RAM e tente novamente.") from exc
     check_cancelled()
     return checked(result), result, 2
+
+
+def complete_draft(request, response, generate, *, started, is_cancelled=None):
+    """One bounded regeneration for truncated drafts; never relabel partial text."""
+    def check_cancelled():
+        if is_cancelled is not None and is_cancelled():
+            raise ValueError("Solicitação cancelada.")
+
+    def valid(result):
+        return (isinstance(result, ModelResponse) and result.done
+                and bool(result.content.strip()) and len(result.content) <= 4000)
+
+    check_cancelled()
+    if not valid(response):
+        raise ValueError("Resposta de escrita inválida.")
+    if not response.truncated:
+        return response, 1
+    remaining = (request.timeout_seconds or 90) - (monotonic() - started)
+    if remaining < 5:
+        return response, 1
+    retry = replace(
+        request, max_output_tokens=192, timeout_seconds=min(30.0, remaining),
+        system_prompt=(
+            (request.system_prompt or "") +
+            " Recomece o rascunho em apenas duas frases curtas, sem introdução "
+            "metalinguística, títulos ou listas. Termine a segunda frase."
+        ),
+    )
+    check_cancelled()
+    try:
+        alternate = generate(retry)
+    except ModelError:
+        check_cancelled()
+        return response, 2
+    check_cancelled()
+    if valid(alternate) and not alternate.truncated:
+        return alternate, 2
+    return response, 2
 
 
 def restore_revision(source: str, result: str) -> str:

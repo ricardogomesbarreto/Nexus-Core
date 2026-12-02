@@ -1,7 +1,7 @@
 """Smoke test real local drafting and revision without tools or file mutations."""
 import json
 import time
-from nexus.agent.writing import writing_request, complete_revision, RevisionRejected
+from nexus.agent.writing import writing_request, complete_revision, complete_draft, RevisionRejected
 from nexus.models.ollama_provider import OllamaProvider
 from nexus.models.ollama_transport import OllamaTransport
 from nexus.models.resource_budget import ResourceBudget
@@ -21,6 +21,11 @@ def main():
         attempts = 1
         assert result.done and result.content.strip()
         if kind == "artigo":
+            result, attempts = complete_draft(request, result, provider.generate, started=started)
+            if result.truncated:
+                print(json.dumps({"benchmark": "draft_rejected", "attempts": attempts,
+                                  "output_tokens": result.output_tokens,
+                                  "candidate": result.content}, ensure_ascii=False), flush=True)
             assert not result.truncated, "Rascunho curto deve terminar sem truncamento"
         if kind == "revisar":
             assert not result.truncated

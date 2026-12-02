@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from nexus.agent.writing import CONVERSATION_STYLE, writing_intent, writing_request, complete_revision, conservative_revision
+from nexus.agent.writing import CONVERSATION_STYLE, writing_intent, writing_request, complete_revision, complete_draft, conservative_revision
 from nexus.models.contracts import ModelError, ModelProviderResourceError, ModelProviderTimeoutError, ModelProviderUnavailableError, ModelRequest, ModelResponse
 from nexus.security import PermissionDecision
 from nexus.tools import ContractViolation, ToolExecutor, ToolRegistry, ToolResult
@@ -397,8 +397,12 @@ class AgentPlanner:
                                                      started=started, is_cancelled=is_cancelled)
                 except ValueError as exc:
                     return AgentProposal(type="message", content=str(exc) + "\\n" + material)
-            elif response.truncated:
-                answer += "\\n\\n[Rascunho parcial: limite do modelo atingido. Continue por seção.]"
+            else:
+                response, _ = complete_draft(request, response, generate_writing,
+                                             started=started, is_cancelled=is_cancelled)
+                answer = response.content.strip()
+                if response.truncated:
+                    answer += "\\n\\n[Rascunho parcial: limite do modelo atingido. Continue por seção.]"
             return AgentProposal(type="message", content=answer)
         application = _simple_app_request(prompt)
         if application == "browser" and self.registry.exists("open_default_browser"):
