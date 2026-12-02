@@ -17,6 +17,10 @@
 
 # Nexus Core
 
+## v0.9.21-rc.39 — otimização de latência e renderização Tk
+
+**Candidata corretiva, não estável — [branch RC39](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc39).** RC38: 2061 testes, 11/13 etapas, três ciclos mistos aprovados, Qwen 5/5, zero OOM; gates desktop reprovados por latência total (9,318/9,281 s) e UI (59/70 ms). RC39 ajusta concisão de perguntas simples e evita trabalho redundante no Tk; limites preservados. [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc39/docs/RELEASE_NOTES_v0.9.21rc39.md). CI e aceite físico pendentes (#128).
+
 ## v0.9.21-rc.38 — homologação integral com evidências obrigatórias
 
 **Candidata de homologação, não estável — [branch RC38](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc38).** Gate final exige 13 etapas aprovadas, rejeita registros ausentes/duplicados, verifica pico da sessão completa ≤4 GB e zero OOM. Após OOM não inicia novos workloads. RC37 Qwen 5/5, Moondream 2/5 (legado não homologado). [Notas](https://github.com/ricardogomesbarreto/Nexus-Core/blob/release/0.9.21rc38/docs/RELEASE_NOTES_v0.9.21rc38.md). CI e aceite físico pendentes (#128).
@@ -47,9 +51,9 @@
 
 ## Histórico das candidatas
 
-**Atenção:** o código da branch `main` continua na RC13. As versões RC14–38 são disponibilizadas nas branches indicadas; não foram integradas à main.
+**Atenção:** o código da branch `main` continua na RC13. As versões RC14–39 são disponibilizadas nas branches indicadas; não foram integradas à main.
 
-RC01–13 possuem prereleases oficiais; RC14–38 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
+RC01–13 possuem prereleases oficiais; RC14–39 são candidatas de código, não releases homologadas. Consulte [Releases](https://github.com/ricardogomesbarreto/Nexus-Core/releases). Versões mais recentes primeiro.
 
 ## v0.9.21-rc.31 — recuperação de memória entre revisões
 
