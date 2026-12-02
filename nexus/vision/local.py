@@ -5,6 +5,8 @@ network egress, agent actions or screenshot uploads to third-party services.
 """
 
 import base64
+import csv
+import math
 import fcntl
 import glob
 import io
@@ -19,7 +21,7 @@ import tempfile
 import unicodedata
 import warnings
 from pathlib import Path
-from time import monotonic
+from time import monotonic, sleep
 from typing import Callable
 
 from nexus.config.settings import Settings
@@ -33,6 +35,10 @@ from nexus.security.paths import PathSecurity
 
 class VisionError(RuntimeError):
     """Generic operational failure without image data or credentials."""
+
+
+class VisionMemoryError(VisionError):
+    """Insufficient live memory for safe local inference."""
 
 
 class VisionInputError(VisionError, ValueError):
@@ -57,7 +63,7 @@ class LocalVision:
                       "ou elementos visíveis com precisão e responda em português brasileiro. "
                       "Se estiver ilegível ou incerto, informe a limitação; não invente.")
     VISION_MODEL_PREFIXES = ("gemma3:", "llava:", "llama3.2-vision:",
-                             "qwen2.5vl:", "qwen3-vl:", "moondream:", "minicpm-v:")
+                             "qwen2.5vl:", "qwen3-vl:", "moondream:", "minicpm-v:", "qwen3.5:")
     MODEL_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,127}$")
     MAX_CAMERA_INDEX = 255
 
@@ -170,14 +176,14 @@ class LocalVision:
         )
 
     @classmethod
-    def _capture(cls, command: list[str], *, max_edge: int | None = None) -> bytes:
+    def _capture(cls, command: list[str], *, max_edge: int | None = None, timeout: int | None = None) -> bytes:
         # No shell; stdout is an anonymous OS temporary file, not a saved screenshot.
         # Bounded subprocess runtime and file size prevent unbounded pipe allocation.
         try:
             with tempfile.TemporaryFile(mode="w+b") as output:
                 result = subprocess.run(
                     command, stdin=subprocess.DEVNULL, stdout=output,
-                    stderr=subprocess.DEVNULL, timeout=cls.CAPTURE_TIMEOUT,
+                    stderr=subprocess.DEVNULL, timeout=min(timeout or cls.CAPTURE_TIMEOUT, cls.CAPTURE_TIMEOUT),
                     check=False, preexec_fn=cls._limit_capture_output,
                 )
                 if result.returncode != 0:
@@ -290,35 +296,59 @@ class LocalVision:
             _low, high = sample.getextrema()
             return mean < 10 and high < 28
 
-    def camera(self, index: int) -> bytes:
+    def camera(self, index: int, *, preserve_text: bool = False) -> bytes:
         if type(index) is not int or not 0 <= index <= self.MAX_CAMERA_INDEX:
             raise VisionInputError("Câmera deve ter índice de 0 a 255.")
         binary = shutil.which("ffmpeg")
         if not binary:
             raise VisionError("Captura de câmera exige FFmpeg.")
-        try:
-            # Let the webcam settle its automatic exposure; only the later
-            # frame is retained. No continuous preview or disk recording.
-            image = self._capture([
-                binary, "-hide_banner", "-loglevel", "error", "-nostdin",
-                "-f", "video4linux2", "-i", f"/dev/video{index}",
-                "-vf", r"select=gte(n\,8)",
-                "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "pipe:1",
-            ], max_edge=self.resource_budget.vision_edge)
-            if self._camera_frame_is_dark(image):
-                raise VisionError(
-                    f"A câmera {index} retornou uma imagem praticamente preta. "
-                    "Verifique a tampa/tecla de privacidade, a iluminação "
-                    "e se outro aplicativo está usando a webcam."
-                )
-            return image
-        except VisionError as exc:
-            if "praticamente preta" in str(exc):
+        edge = self.MODEL_IMAGE_EDGE if preserve_text else self.resource_budget.vision_edge
+        # One preferred MJPEG still, then at most one compatible retry.
+        # OCR retains native detail; object recognition uses a smaller frame.
+        size = "1280x720" if preserve_text else "640x480"
+        filters = (r"select=gte(n\,8)," +
+                   (f"scale=w='min(iw,{edge})':h='min(ih,{edge})':" if preserve_text
+                    else f"scale={edge}:{edge}:") +
+                   "force_original_aspect_ratio=decrease:force_divisible_by=2")
+        dark = False
+        last_error = None
+        for preferred in (True, False):
+            input_options = (["-input_format", "mjpeg", "-video_size", size, "-framerate", "30"]
+                             if preferred else [])
+            try:
+                image = self._capture([
+                    binary, "-hide_banner", "-loglevel", "error", "-nostdin",
+                    "-f", "video4linux2", *input_options, "-i", f"/dev/video{index}",
+                    "-filter_threads", "1", "-vf", filters if preferred else
+                    filters.replace(r"n\,8", r"n\,16", 1),
+                    "-frames:v", "1", "-threads", "1", "-f", "image2pipe", "-vcodec", "png", "pipe:1",
+                ], max_edge=edge, timeout=8)
+                if not self._camera_frame_is_dark(image):
+                    return image
+                dark = True
+            except VisionInputError:
                 raise
+            except VisionError as exc:
+                last_error = exc
+        if dark:
             raise VisionError(
-                f"A câmera {index} não conseguiu capturar uma foto. "
-                "Verifique permissões, se ela está em uso e o formato V4L2."
-            ) from exc
+                f"A câmera {index} retornou imagem praticamente preta após duas tentativas. "
+                "Confira iluminação e privacidade."
+            )
+        raise VisionError(
+            f"A câmera {index} não conseguiu capturar uma foto. "
+            "Verifique permissões, se ela está em uso e o formato V4L2."
+        ) from last_error
+
+    def prepare_camera_frame(self, image: bytes, *, preserve_text: bool = False) -> bytes:
+        """Validate an authorized live JPEG before allowing visual inference."""
+        normalized = self._normalize_image(image, max_edge=(self.MODEL_IMAGE_EDGE if preserve_text else self.resource_budget.vision_edge))
+        if self._camera_frame_is_dark(normalized):
+            raise VisionError(
+                "A câmera retornou uma imagem praticamente preta. "
+                "Verifique a iluminação e a tampa de privacidade antes de tentar novamente."
+            )
+        return normalized
 
     def _installed_vision_model(self, requested: str | None) -> str:
         """Honor explicit choices; ECO prefers smaller installed visual models."""
@@ -339,6 +369,10 @@ class LocalVision:
         if not isinstance(installed, list):
             raise VisionError("Não foi possível consultar os modelos do Ollama.")
         names = [name for name in installed if isinstance(name, str)]
+        # Prefer the experimentally validated compact model when already
+        # installed. Never pull models or override an explicit selection.
+        if not explicit and self.resource_budget.mode == "eco" and "qwen3.5:0.8b" in names:
+            return "qwen3.5:0.8b"
         if candidate in names:
             if not candidate.startswith(self.VISION_MODEL_PREFIXES):
                 raise VisionError(
@@ -381,7 +415,7 @@ class LocalVision:
         if available is None:
             return
         if available < 1024:
-            raise VisionError(
+            raise VisionMemoryError(
                 "Memória disponível abaixo de 1 GiB. A análise visual foi "
                 "interrompida antes de carregar o modelo. Feche aplicativos "
                 "pesados e confira 'free -h' e 'ollama ps'."
@@ -397,10 +431,10 @@ class LocalVision:
             raise VisionError("Tamanho do modelo visual local inválido.")
         size_mib = (size + 1024 * 1024 - 1) // (1024 * 1024)
         if size_mib + 512 > available:
-            raise VisionError(
+            raise VisionMemoryError(
                 f"Memória insuficiente para análise visual no perfil eco: "
                 f"{available} MiB disponíveis, modelo '{model_name}' com "
-                f"{size_mib} MiB em disco. Feche aplicativos pesados ou "
+                f"{size_mib} MiB em disco (mínimo estimado: {size_mib + 512} MiB). Feche aplicativos pesados ou "
                 "configure um modelo visual local menor. Nenhuma imagem foi enviada."
             )
 
@@ -459,7 +493,36 @@ class LocalVision:
                     process.kill()
                     process.communicate()
 
-    def _screen_ocr(self, image: bytes, *, explicit: bool,
+    @staticmethod
+    def _camera_ocr_tsv(output: bytes) -> tuple[str, float | None]:
+        """Word-level engine confidence, not a calibrated accuracy probability."""
+        if len(output) > 1024 * 1024:
+            raise VisionError("Resultado OCR excede o limite de diagnóstico.")
+        rows = csv.DictReader(io.StringIO(output.decode("utf-8", errors="replace")),
+                              delimiter="\t", quoting=csv.QUOTE_NONE)
+        lines = {}
+        scores = []
+        for index, row in enumerate(rows):
+            if index >= 4000:
+                raise VisionError("Resultado OCR excede o limite de diagnóstico.")
+            if row.get("level") != "5":
+                continue
+            word = (row.get("text") or "").strip()
+            if not word:
+                continue
+            try:
+                score = float(row.get("conf") or "-1")
+            except ValueError:
+                continue
+            if not math.isfinite(score) or not 0 <= score <= 100:
+                continue
+            key = tuple(row.get(k) for k in ("page_num", "block_num", "par_num", "line_num"))
+            lines.setdefault(key, []).append(word)
+            scores.append(score)
+        return "\n".join(" ".join(words) for words in lines.values()), (
+            round(sum(scores) / len(scores), 1) if scores else None)
+
+    def _screen_ocr(self, image: bytes, *, explicit: bool, camera_text: bool = False,
                     is_cancelled: Callable[[], bool] | None = None) -> dict | None:
         def check_cancelled():
             if is_cancelled and is_cancelled():
@@ -472,25 +535,65 @@ class LocalVision:
             check_cancelled()
             try:
                 result = self._run_ocr(
-                    [binary, "stdin", "stdout", "-l", "por+eng", "--psm", "11"],
+                    [binary, "stdin", "stdout", "-l", "por+eng", "--psm", "11"]
+                    + (["tsv"] if camera_text else []),
                     normalized, is_cancelled,
                 )
             except (OSError, subprocess.TimeoutExpired):
                 result = None
             check_cancelled()
+            confidence = None
+            extracted = ""
             if result is not None and result.returncode == 0:
-                extracted = result.stdout.decode("utf-8", errors="replace").strip()
+                if camera_text:
+                    extracted, confidence = self._camera_ocr_tsv(result.stdout)
+                else:
+                    extracted = result.stdout.decode("utf-8", errors="replace").strip()
+            # A single bounded contrast/block pass for a weak camera OCR result.
+            # Confidence is heuristic: do not trade most of the text for one word.
+            if camera_text and (confidence is None or confidence < 70):
+                from PIL import Image, ImageOps
+                check_cancelled()
+                with Image.open(io.BytesIO(normalized)) as frame:
+                    enhanced = ImageOps.autocontrast(frame.convert("L"), cutoff=1).convert("RGB")
+                    buffer = io.BytesIO()
+                    enhanced.save(buffer, format="PNG")
+                try:
+                    second = self._run_ocr(
+                        [binary, "stdin", "stdout", "-l", "por+eng", "--psm", "6", "tsv"],
+                        buffer.getvalue(), is_cancelled)
+                except (OSError, subprocess.TimeoutExpired):
+                    second = None
+                check_cancelled()
+                if second is not None and second.returncode == 0:
+                    alternate, score = self._camera_ocr_tsv(second.stdout)
+                    if (score is not None and score >= 70
+                            and score >= (confidence or 0) + 10
+                            and len(re.findall(r"\w", alternate)) >= max(1, len(re.findall(r"\w", extracted)))):
+                        extracted, confidence = alternate, score
+            if extracted:
                 if len(re.findall(r"\w", extracted)) >= (1 if explicit else 12):
-                    return {"model": "tesseract:por+eng",
-                            "description": "Texto reconhecido na imagem (OCR local; "
-                            "objetos e layout não foram interpretados):\n\n"
-                            + extracted[:self.MAX_RESPONSE - 120]}
+                    description = ("Texto reconhecido na imagem (OCR local; "
+                                   "objetos e layout não foram interpretados):\n\n"
+                                   + extracted[:self.MAX_RESPONSE - 180])
+                    answer = {"model": "tesseract:por+eng", "description": description}
+                    if camera_text:
+                        answer["ocr_mean_word_confidence"] = confidence
+                        answer["ocr_uncertain"] = confidence is None or confidence < 70
+                        if answer["ocr_uncertain"]:
+                            answer["description"] += "\n\n[Leitura incerta: confira a foto, a iluminação e a distância.]"
+                    return answer
         if explicit:
             raise VisionError(
                 "OCR local indisponível ou nenhum texto legível. Confira Tesseract, "
                 "os idiomas por/eng e a resolução da imagem. Nenhum modelo visual foi carregado."
             )
         return None
+
+    def describe_camera_text(self, image: bytes, *, is_cancelled=None) -> dict:
+        """Explicit photo transcription with sparse-text segmentation."""
+        return self._screen_ocr(image, explicit=True, camera_text=True,
+                                is_cancelled=is_cancelled)
 
     def describe_screen(self, image: bytes, *, question: str | None = None,
                         model: str | None = None,
@@ -521,8 +624,12 @@ class LocalVision:
         check_cancelled()
         self._check_visual_memory(model_name)
         check_cancelled()
-        normalized = self._normalize_image(
-            image, max_edge=self.resource_budget.vision_edge)
+        # Keep more scene detail for the compact Qwen model without changing
+        # its memory admission, thread count, context or output budget.
+        edge = self.resource_budget.vision_edge
+        if model_name.startswith("qwen3.5:") and self.resource_budget.compact:
+            edge = max(edge, 640)
+        normalized = self._normalize_image(image, max_edge=edge)
         check_cancelled()
         options = self.resource_budget.vision_options()
         if model_name.startswith("moondream:"):
@@ -535,6 +642,9 @@ class LocalVision:
                 # The small VQA model handles short, direct questions better
                 # than multi-instruction prompts. Preserve custom questions.
                 prompt = "Describe this image in Portuguese."
+        if model_name.startswith("qwen3.5:"):
+            options["num_ctx"] = 2048
+            options["temperature"] = 0.0
         payload = {
             "model": model_name,
             "messages": [{
@@ -545,20 +655,72 @@ class LocalVision:
             "options": options,
             "keep_alive": self.resource_budget.keep_alive,
         }
+        if model_name.startswith("qwen3.5:"):
+            payload["think"] = False
+            # Ground the answer without changing the authorized user question.
+            # Do not guess brand, identity or unreadable markings from pixels.
+            payload["messages"].insert(0, {
+                "role": "system",
+                "content": (
+                    "Answer the question in its language. Use only visible evidence. "
+                    "For a simple identification, answer in one short sentence. "
+                    "Do not guess specific names, brands, locations or unreadable text. "
+                    "If uncertain, say so."
+                ),
+            })
         check_cancelled()
         try:
             stream = getattr(self.transport, "chat_stream", None)
-            if is_cancelled is not None and callable(stream):
-                # Consume bounded NDJSON without publishing partial image descriptions.
-                # Closing the response interrupts the client between received frames.
-                response = stream(
-                    payload=payload, timeout=self.settings.local_model_timeout,
-                    on_partial=lambda _text: None, is_cancelled=is_cancelled,
-                )
+            generate = getattr(self.transport, "generate_stream", None)
+            deadline = monotonic() + self.settings.local_model_timeout
+            cancelled = is_cancelled or (lambda: False)
+            native_first = model_name.startswith("moondream:") and callable(generate)
+            if native_first:
+                # Native Question/Answer completion avoids the known empty
+                # chat response before loading the same model a second time.
+                native = {
+                    "model": model_name,
+                    "prompt": prompt,
+                    "images": payload["messages"][0]["images"],
+                    "options": {**options, "temperature": 0.0},
+                    "keep_alive": payload["keep_alive"],
+                }
+                response = generate(payload=native, timeout=self.settings.local_model_timeout,
+                                    on_partial=lambda _text: None, is_cancelled=cancelled)
+            elif callable(stream) and (is_cancelled is not None or model_name.startswith("qwen3.5:")):
+                response = stream(payload=payload, timeout=self.settings.local_model_timeout,
+                                  on_partial=lambda _text: None, is_cancelled=cancelled)
             else:
-                response = self.transport.chat(
-                    payload=payload, timeout=self.settings.local_model_timeout
-                )
+                response = self.transport.chat(payload=payload, timeout=self.settings.local_model_timeout)
+
+            # One compatibility attempt only, without bypassing the cold-load
+            # guard. Allow the zero-keepalive runner to finish unloading first.
+            if (model_name.startswith("moondream:")
+                    and (native_first or (is_cancelled is not None and callable(stream)))
+                    and isinstance(response, dict) and response.get("done") is True
+                    and isinstance(response.get("message"), dict)
+                    and isinstance(response["message"].get("content"), str)
+                    and not response["message"]["content"].strip()):
+                retry_deadline = min(deadline, monotonic() + 8)
+                while True:
+                    check_cancelled()
+                    try:
+                        self._check_visual_memory(model_name)
+                        break
+                    except VisionMemoryError:
+                        remaining = retry_deadline - monotonic()
+                        if remaining <= 0:
+                            raise
+                        sleep(min(0.2, remaining))
+                check_cancelled()
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise OllamaTimeoutError("tempo limite visual")
+                if native_first and callable(stream):
+                    response = stream(payload=payload, timeout=remaining,
+                                      on_partial=lambda _text: None, is_cancelled=cancelled)
+                else:
+                    response = self.transport.chat(payload=payload, timeout=remaining)
         except OllamaCancelledError as exc:
             raise VisionError("Análise cancelada.") from exc
         except OllamaTimeoutError as exc:
@@ -611,8 +773,9 @@ class LocalVision:
                 f"O modelo visual não retornou descrição. Modelo: {model_name}; "
                 f"motivo: {reason}; tokens gerados: {count}."
             )
-        if len(answer) > self.MAX_RESPONSE:
-            answer = answer[:self.MAX_RESPONSE]
+        if response.get("done_reason") == "length" or len(answer) > self.MAX_RESPONSE:
+            suffix = "\n\n[Descrição parcial: limite de geração atingido. Faça uma pergunta mais específica.]"
+            answer = answer[:self.MAX_RESPONSE - len(suffix)] + suffix
         return {"model": model_name, "description": answer}
 
 

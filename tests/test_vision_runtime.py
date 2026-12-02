@@ -251,7 +251,10 @@ def test_camera_skips_initial_exposure_frames(monkeypatch):
     service._capture = lambda args, **kwargs: commands.append(args) or image_bytes()
     assert service.camera(0).startswith(b"\x89PNG")
     assert len(commands) == 1  # One authorized still photo, no continuous preview.
-    assert commands[0][commands[0].index("-vf") + 1] == r"select=gte(n\,8)"
+    filters = commands[0][commands[0].index("-vf") + 1]
+    assert filters.startswith(r"select=gte(n\,8),scale=")
+    assert "force_original_aspect_ratio=decrease" in filters
+    assert commands[0][commands[0].index("-threads") + 1] == "1"
     assert commands[0][commands[0].index("-frames:v") + 1] == "1"
 
 
@@ -455,3 +458,253 @@ def test_visual_stream_closes_response_and_preserves_image(monkeypatch, cancel):
     assert requests[0]["stream"] is True
     assert "tools" not in requests[0]
     assert base64.b64decode(requests[0]["messages"][0]["images"][0]).startswith(bytes([137]) + b"PNG")
+
+
+@pytest.mark.parametrize("cancel,answer", [(False, "Uma cadeira."), (False, ""), (True, "")])
+def test_moondream_empty_stream_retries_once_without_changing_payload(monkeypatch, cancel, answer):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+    state = {"cancelled": False}
+
+    class EmptyStream(Transport):
+        def chat_stream(self, *, payload, timeout, on_partial, is_cancelled):
+            self.stream_payload = payload
+            state["cancelled"] = cancel
+            return {"done": True, "done_reason": "stop", "eval_count": 1,
+                    "message": {"content": ""}}
+
+    transport = EmptyStream({"done": True, "message": {"content": answer}})
+    service = LocalVision(Settings(), transport=transport)
+    if cancel:
+        with pytest.raises(VisionError, match="Análise cancelada"):
+            service.describe(image_bytes(), model="moondream:latest",
+                             is_cancelled=lambda: state["cancelled"])
+        assert not transport.calls
+    else:
+        if answer:
+            result = service.describe(image_bytes(), model="moondream:latest",
+                                      is_cancelled=lambda: False)
+            assert result["description"] == answer
+        else:
+            with pytest.raises(VisionError, match="não retornou descrição"):
+                service.describe(image_bytes(), model="moondream:latest",
+                                 is_cancelled=lambda: False)
+        assert len(transport.calls) == 1
+        assert transport.calls[0][0] == transport.stream_payload
+        assert 0 < transport.calls[0][1] <= service.settings.local_model_timeout
+
+
+def test_live_frame_validates_image_and_rejects_black():
+    service = LocalVision(Settings())
+    frame = io.BytesIO()
+    Image.new("RGB", (640, 480), "black").save(frame, "JPEG")
+    with pytest.raises(VisionError, match="praticamente preta"):
+        service.prepare_camera_frame(frame.getvalue())
+    with pytest.raises(VisionInputError):
+        service.prepare_camera_frame(b"not an image")
+    assert service.prepare_camera_frame(image_bytes()).startswith(bytes([137]) + b"PNG")
+
+
+def test_moondream_native_first_then_chat_preserves_exact_image_and_budget(monkeypatch):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+
+    class Native(Transport):
+        def chat_stream(self, *, payload, timeout, on_partial, is_cancelled):
+            self.original = payload
+            self.remaining = timeout
+            return {"done": True, "message": {"content": "Red."}}
+
+        def generate_stream(self, *, payload, timeout, on_partial, is_cancelled):
+            self.native = payload
+            return {"done": True, "message": {"content": ""}}
+
+    transport = Native({})
+    service = LocalVision(Settings(), transport=transport)
+    result = service.describe(image_bytes(), model="moondream:latest",
+                              question="What color is the square?", is_cancelled=lambda: False)
+    assert result["description"] == "Red."
+    assert transport.native["prompt"] == transport.original["messages"][0]["content"]
+    assert transport.native["images"] == transport.original["messages"][0]["images"]
+    assert transport.native["options"]["temperature"] == 0
+    assert {k:v for k,v in transport.native["options"].items() if k != "temperature"} == {
+        k:v for k,v in transport.original["options"].items() if k != "temperature"}
+    assert transport.native["keep_alive"] == transport.original["keep_alive"]
+    assert 0 < transport.remaining <= service.settings.local_model_timeout
+    assert not transport.calls
+
+
+def test_native_retry_waits_for_memory_without_bypassing_guard(monkeypatch):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    values = iter([3000, 1200, 3000])
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: next(values)))
+    waits = []
+    monkeypatch.setattr("nexus.vision.local.sleep", lambda seconds: waits.append(seconds))
+    class Native(Transport):
+        def model_size(self, model):
+            return 1658 * 1024**2
+        def generate_stream(self, **kwargs):
+            return {"done": True, "message": {"content": ""}}
+        def chat_stream(self, **kwargs):
+            return {"done": True, "message": {"content": "Red."}}
+    service = LocalVision(Settings(), transport=Native({}))
+    assert service.describe(image_bytes(), model="moondream:latest",
+                            is_cancelled=lambda: False)["description"] == "Red."
+    assert len(waits) == 1 and 0 < waits[0] <= 0.2
+
+
+def test_native_generate_stream_normalizes_frames_and_checks_cancel():
+    import json
+    from nexus.models.ollama_transport import OllamaTransport, OllamaCancelledError
+    requests = []
+    class Frames(io.BytesIO):
+        pass
+    def opener(request, *, timeout):
+        requests.append((request.full_url, json.loads(request.data)))
+        return Frames(b'{"response":"Red","done":false}\n{"response":".","done":true}\n')
+    transport = OllamaTransport(opener=opener)
+    result = transport.generate_stream(payload={"prompt": "Color?", "images": ["fixture"]},
+                                       timeout=5, on_partial=lambda _: None,
+                                       is_cancelled=lambda: False)
+    assert result["message"]["content"] == "Red."
+    assert requests[0][0].endswith("/api/generate")
+    assert requests[0][1]["images"] == ["fixture"]
+    assert requests[0][1]["stream"] is True
+    with pytest.raises(OllamaCancelledError):
+        transport.generate_stream(payload={}, timeout=5, on_partial=lambda _: None,
+                                  is_cancelled=lambda: True)
+    assert len(requests) == 1
+
+
+@pytest.mark.parametrize("callback", [None, lambda: False])
+def test_qwen35_vision_uses_local_chat_without_thinking(monkeypatch, callback):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+
+    class QwenTransport(Transport):
+        def list_models(self):
+            return ["qwen3.5:0.8b"]
+        def model_size(self, model):
+            return 1300 * 1024**2
+        def chat_stream(self, *, payload, timeout, on_partial, is_cancelled):
+            assert not is_cancelled()
+            self.calls.append((payload, timeout))
+            return {"done": True, "message": {"content": "Uma xícara."}}
+
+    transport = QwenTransport({})
+    service = LocalVision(Settings(), transport=transport)
+    assert service.describe(image_bytes(), model="qwen3.5:0.8b",
+                            question="O que aparece?", is_cancelled=callback)["description"] == "Uma xícara."
+    payload, timeout = transport.calls[0]
+    assert payload["think"] is False
+    assert payload["options"]["num_ctx"] == 2048
+    assert payload["options"]["temperature"] == 0.0
+    assert payload["options"]["num_thread"] <= 2
+    assert payload["keep_alive"] == "0s"
+    assert payload["messages"][0]["role"] == "system"
+    assert "Use only visible evidence" in payload["messages"][0]["content"]
+    assert "Do not guess" in payload["messages"][0]["content"]
+    assert payload["messages"][1]["role"] == "user"
+    assert payload["messages"][1]["content"] == "O que aparece?"
+    assert base64.b64decode(payload["messages"][1]["images"][0]).startswith(bytes([137])+b"PNG")
+    assert "tools" not in payload
+
+
+def test_qwen35_model_respects_eco_memory_guard(monkeypatch):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 1100))
+    class QwenTransport(Transport):
+        def model_size(self, model):
+            return 1300 * 1024**2
+    transport = QwenTransport({})
+    with pytest.raises(VisionError, match="Memória insuficiente"):
+        LocalVision(Settings(), transport=transport).describe(image_bytes(), model="qwen3.5:0.8b")
+    assert not transport.calls
+
+
+def test_camera_preserves_ocr_detail_without_changing_default(monkeypatch):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    service = LocalVision(Settings())
+    commands = []
+    monkeypatch.setattr("nexus.vision.local.shutil.which", lambda name: "/usr/bin/ffmpeg")
+    service._capture = lambda args, **kwargs: commands.append((args, kwargs)) or image_bytes()
+    service.camera(0)
+    service.camera(0, preserve_text=True)
+    assert commands[0][1]["max_edge"] == service.resource_budget.vision_edge
+    assert commands[1][1]["max_edge"] == 1536
+    assert "scale=w='min(iw,1536)':h='min(ih,1536)':" in commands[1][0][commands[1][0].index("-vf") + 1]
+
+
+def test_visual_length_termination_is_marked_partial():
+    service = LocalVision(Settings(), transport=Transport(
+        {"done": True, "done_reason": "length", "message": {"content": "Uma sala com"}}))
+    result = service.describe(image_bytes(), model="gemma3:4b")
+    assert result["description"].startswith("Uma sala com")
+    assert "Descrição parcial" in result["description"]
+
+
+def test_camera_text_uses_native_detail_and_sparse_segmentation(monkeypatch):
+    import subprocess
+    service = LocalVision(Settings())
+    monkeypatch.setattr("nexus.vision.local.shutil.which", lambda _: "/usr/bin/tesseract")
+    def run(command, image, is_cancelled):
+        assert command[-3:] in (["--psm", "11", "tsv"], ["--psm", "6", "tsv"])
+        with Image.open(io.BytesIO(image)) as photo:
+            assert photo.mode == "RGB"
+        return subprocess.CompletedProcess(command, 0, stdout=(
+            b"level\tpage_num\tblock_num\tpar_num\tline_num\tconf\ttext\n"
+            b"5\t1\t1\t1\t1\t90\tNEXUS\n"
+            b"5\t1\t1\t1\t1\t80\tCORE\n"
+            b"5\t1\t1\t1\t1\t20\t2026\n"))
+    monkeypatch.setattr(service, "_run_ocr", run)
+    result = service.describe_camera_text(image_bytes())
+    assert "NEXUS CORE 2026" in result["description"]
+    assert result["ocr_mean_word_confidence"] == 63.3
+    assert result["ocr_uncertain"] is True
+    assert "Leitura incerta" in result["description"]
+
+
+def test_rc32_camera_prefers_mjpeg_then_recovers_dark_frame(monkeypatch):
+    service = LocalVision(Settings())
+    monkeypatch.setattr("nexus.vision.local.shutil.which", lambda _: "/usr/bin/ffmpeg")
+    blank = io.BytesIO()
+    Image.new("RGB", (100, 80), "black").save(blank, "PNG")
+    calls = []
+    def capture(args, **kwargs):
+        calls.append((args, kwargs))
+        return blank.getvalue() if len(calls) == 1 else image_bytes()
+    service._capture = capture
+    assert service.camera(0, preserve_text=True) == image_bytes()
+    assert len(calls) == 2 and "mjpeg" in calls[0][0] and "1280x720" in calls[0][0]
+    assert "-input_format" not in calls[1][0]
+    assert all(kwargs["timeout"] == 8 for _, kwargs in calls)
+
+
+def test_rc32_camera_ocr_selects_better_contrast_pass(monkeypatch):
+    import subprocess
+    service = LocalVision(Settings())
+    monkeypatch.setattr("nexus.vision.local.shutil.which", lambda _: "/usr/bin/tesseract")
+    calls = []
+    def run(command, image, is_cancelled):
+        calls.append(command)
+        score = 35 if len(calls) == 1 else 92
+        data = ("level\tpage_num\tblock_num\tpar_num\tline_num\tconf\ttext\n"
+                f"5\t1\t1\t1\t1\t{score}\tNEXUS\n").encode()
+        return subprocess.CompletedProcess(command, 0, stdout=data)
+    monkeypatch.setattr(service, "_run_ocr", run)
+    answer = service.describe_camera_text(image_bytes())
+    assert len(calls) == 2 and calls[1][-3:] == ["--psm", "6", "tsv"]
+    assert answer["ocr_mean_word_confidence"] == 92 and not answer["ocr_uncertain"]
+
+
+def test_rc35_eco_prefers_validated_qwen_when_installed(monkeypatch):
+    monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    monkeypatch.delenv("NEXUS_VISION_MODEL", raising=False)
+    class Inventory:
+        def list_models(self):
+            return ["moondream:latest", "gemma3:4b", "qwen3.5:0.8b"]
+    service = LocalVision(Settings(), transport=Inventory())
+    assert service._installed_vision_model(None) == "qwen3.5:0.8b"
+    assert service._installed_vision_model("moondream:latest") == "moondream:latest"
+    monkeypatch.setenv("NEXUS_VISION_MODEL", "gemma3:4b")
+    assert service._installed_vision_model(None) == "gemma3:4b"

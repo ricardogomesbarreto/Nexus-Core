@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # For the disposable acceptance image only.
 set -euo pipefail
+# Retain resource evidence even if a later model fails.
+trap 'cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat || true' EXIT
 limit=$(cat /sys/fs/cgroup/memory.max)
 (( limit >= 3999995904 && limit <= 4000004096 ))
 test "$(cat /sys/fs/cgroup/memory.swap.max)" = 0
@@ -12,12 +14,39 @@ for attempt in {1..60}; do
   if ollama list >/dev/null 2>&1; then break; fi
   sleep 1
 done
+ollama list >/dev/null
+ollama --version
 ollama pull qwen3:1.7b
-timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py
-# After text-model unload, validate real offline OCR in the same memory budget.
-timeout 2m python3 tests/acceptance/ocr_4gb.py
-# Actual neural synthesis, with a WAV validation player instead of physical audio.
-timeout 4m python3 tests/acceptance/piper_4gb.py
+desktop_report="$(mktemp)"
+repeat_report="$(mktemp)"
+stage_report="$(mktemp)"
+trap 'rm -f "$desktop_report" "$repeat_report" "$stage_report"; cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat || true' EXIT
+
+# Record every stage; a failure never becomes a success because a later test passed.
+# Stop further workloads after any OOM, but still report skipped stages as failures.
+run_stage() {
+  local name="$1" status=0
+  shift
+  if ! awk '$1=="oom" || $1=="oom_kill" { if ($2 != 0) bad=1; n++ } END { exit (bad || n!=2) }' /sys/fs/cgroup/memory.events; then
+    status=125
+  else
+    "$@" || status=$?
+  fi
+  printf '%s\t%s\n' "$name" "$status" >> "$stage_report"
+  printf 'stage=%s exit=%s\n' "$name" "$status"
+}
+run_stage desktop_initial bash -o pipefail -c 'timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py | tee "$1"' _ "$desktop_report"
+run_stage gate_initial python3 tests/acceptance/quality_gate.py "$desktop_report"
+run_stage paired_text timeout 6m python3 tests/acceptance/paired_text_4gb.py
+run_stage writing timeout 4m python3 tests/acceptance/writing_4gb.py
+run_stage ocr timeout 2m python3 tests/acceptance/ocr_4gb.py
+run_stage camera timeout 2m python3 tests/acceptance/camera_4gb.py
+run_stage piper timeout 4m python3 tests/acceptance/piper_4gb.py
+run_stage vosk timeout 4m python3 tests/acceptance/vosk_4gb.py
+run_stage visual_model timeout 8m ollama pull qwen3.5:0.8b
+run_stage vision env NEXUS_EXPERIMENTAL_VISION=qwen3.5:0.8b timeout 12m python3 tests/acceptance/multimodal_4gb.py
+run_stage mixed timeout 6m python3 tests/acceptance/mixed_4gb.py
+run_stage desktop_repeat bash -o pipefail -c 'timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py | tee "$1"' _ "$repeat_report"
+run_stage gate_repeat python3 tests/acceptance/quality_gate.py "$repeat_report"
 cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat
-test "$(awk '$1=="oom_kill"{print $2}' /sys/fs/cgroup/memory.events)" = 0
-test "$(awk '$1=="oom"{print $2}' /sys/fs/cgroup/memory.events)" = 0
+python3 tests/acceptance/session_gate.py "$stage_report" /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak

@@ -302,3 +302,25 @@ def test_screen_ocr_never_uses_apt_on_other_distros(monkeypatch):
     monkeypatch.setattr(install_linux, "_ubuntu_supported", lambda: False)
     monkeypatch.setattr(install_linux, "_run", lambda *a, **kw: pytest.fail("unexpected install"))
     assert install_linux.prepare_screen_ocr() is False
+
+
+def test_official_legacy_portuguese_vosk_layout(tmp_path):
+    stream = BytesIO()
+    with zipfile.ZipFile(stream, "w") as zipped:
+        for filename in ("final.mdl", "mfcc.conf", "HCLr.fst", "Gr.fst"):
+            zipped.writestr(local_models.VOSK_NAME + "/" + filename, b"fixture")
+    target = tmp_path / local_models.VOSK_NAME
+    local_models.install_portuguese_voice_model(
+        target, opener=lambda *a, **kw: Source(stream.getvalue()))
+    assert (target / "final.mdl").is_file()
+
+
+def test_incomplete_legacy_vosk_layout_is_rejected(tmp_path):
+    stream = BytesIO()
+    with zipfile.ZipFile(stream, "w") as zipped:
+        zipped.writestr(local_models.VOSK_NAME + "/final.mdl", b"incomplete")
+    target = tmp_path / local_models.VOSK_NAME
+    with pytest.raises(ValueError, match="incompleto"):
+        local_models.install_portuguese_voice_model(
+            target, opener=lambda *a, **kw: Source(stream.getvalue()))
+    assert not target.exists()

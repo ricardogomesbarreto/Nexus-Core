@@ -194,3 +194,44 @@ def test_transport_prefers_cancel_over_eof_after_read():
             is_cancelled=lambda: cancelled,
         )
     assert response.closed
+
+
+def test_rc39_repeated_preview_does_not_touch_tk():
+    from nexus.desktop.window import DesktopWindow
+    class NoRedraw:
+        def configure(self, **kwargs):
+            pytest.fail("duplicate snapshot triggered a redraw")
+    window = DesktopWindow.__new__(DesktopWindow)
+    window.transcript = NoRedraw()
+    window._stream_start = "preview_start"
+    window._displayed_preview = "Mesmo texto."
+    window._busy = True
+    window._closing = window._cancel_requested = False
+    window._show_partial("Mesmo texto.")
+
+
+def test_rc39_network_status_queries_are_rate_limited(monkeypatch):
+    from queue import Queue
+    from types import SimpleNamespace
+    from nexus.desktop.window import DesktopWindow
+    now = [100.]
+    monkeypatch.setattr("nexus.desktop.window.monotonic", lambda: now[0])
+    calls = []
+    def status():
+        calls.append(now[0])
+        return SimpleNamespace(runtime_snapshot=lambda: SimpleNamespace(network_online=True))
+    window = DesktopWindow.__new__(DesktopWindow)
+    window._network_events = Queue()
+    window._last_network_refresh = float("-inf")
+    window.app = SimpleNamespace(connectivity_monitor=object(), status=status)
+    states = []
+    window._set_network_status = states.append
+    window._refresh_network_status()
+    now[0] += .08
+    window._refresh_network_status()
+    window._network_events.put("offline")
+    window._refresh_network_status()
+    assert calls == [100.] and states == ["online", "offline"]
+    now[0] = 101.
+    window._refresh_network_status()
+    assert calls == [100., 101.] and states[-1] == "online"

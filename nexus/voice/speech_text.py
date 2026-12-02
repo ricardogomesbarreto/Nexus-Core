@@ -62,3 +62,17 @@ def speech_from_model_text(text: str, *, max_characters: int = MAX_SPOKEN_CHARAC
         spoken = spoken[:cut if cut >= max_characters // 2 else max_characters]
         spoken = spoken.rstrip(" ,;:") + ". Consulte o restante na conversa."
     return spoken.strip()
+
+
+def spoken_visual_notice(message: str) -> str:
+    """Keep the full diagnosis on screen; speak only an actionable summary."""
+    folded = message.casefold()
+    if "memória insuficiente" in folded or "memória disponível abaixo" in folded:
+        return "Memória insuficiente para analisar a imagem. Libere RAM e tente novamente."
+    if "praticamente preta" in folded:
+        return "A câmera retornou uma imagem escura. Confira a iluminação e a privacidade."
+    if "ocr local indisponível" in folded or "nenhum texto legível" in folded:
+        return "Não consegui ler o texto. Confira a nitidez da imagem."
+    if "cancelad" in folded:
+        return "Análise visual cancelada."
+    return message

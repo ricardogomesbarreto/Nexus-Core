@@ -187,3 +187,13 @@ def test_tk_speaks_plain_portuguese_and_shows_clean_visual_reply():
             root.destroy()
         except tk.TclError:
             pass
+
+
+def test_rc33_visual_diagnostics_have_short_spoken_copy():
+    from nexus.voice.speech_text import spoken_visual_notice
+    message = "Análise visual indisponível: Memória insuficiente para análise visual no perfil eco: 1668 MiB disponíveis."
+    spoken = spoken_visual_notice(message)
+    assert spoken == "Memória insuficiente para analisar a imagem. Libere RAM e tente novamente."
+    assert "1668" not in spoken
+    assert "escura" in spoken_visual_notice("A câmera retornou uma imagem praticamente preta.")
+    assert spoken_visual_notice("Nenhuma câmera local foi encontrada.") == "Nenhuma câmera local foi encontrada."

@@ -126,7 +126,12 @@ def install_portuguese_voice_model(destination: Path, *, opener=urlopen) -> None
                     with zipped.open(item) as source, target.open("wb") as output:
                         shutil.copyfileobj(source, output)
         extracted = staging / VOSK_NAME
-        if not (extracted / "am" / "final.mdl").is_file():
+        # Vosk supports both layouts; the official small Portuguese 0.3
+        # archive uses the legacy root-level acoustic model and graph.
+        modern = (extracted / "am" / "final.mdl").is_file()
+        legacy = all((extracted / name).is_file() for name in
+                     ("final.mdl", "mfcc.conf", "HCLr.fst", "Gr.fst"))
+        if not (modern or legacy):
             raise ValueError("Modelo Vosk incompleto.")
         if destination.exists():
             raise ValueError("Modelo Vosk apareceu durante a instalação.")

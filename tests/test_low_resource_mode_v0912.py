@@ -329,3 +329,169 @@ def test_compact_model_lease_requires_stream_and_live_headroom(monkeypatch):
     ):
         monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: available))
         assert provider._compact_keep_alive(budget, streaming=streaming, is_cancelled=None) == expected
+
+
+@pytest.mark.parametrize("mode,total_gib,enabled,json_mode,expected", [
+    ("eco", 4, True, False, True),
+    ("eco", 4, False, False, False),
+    ("eco", 4, True, True, False),
+    ("eco", 8, True, False, True),
+    ("balanced", 16, True, False, False),
+])
+def test_compact_concise_policy_is_opt_in_and_excludes_tools(
+    monkeypatch, mode, total_gib, enabled, json_mode, expected
+):
+    from nexus.models.ollama_provider import OllamaProvider
+    budget = ResourceBudget.detect(requested=mode, total_bytes=total_gib * GIB,
+                                   available_bytes=3 * GIB, cores=4)
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+    transport = Transport()
+    provider = OllamaProvider(model="tiny", transport=transport)
+    provider.resource_budget = budget
+    provider.generate(ModelRequest(prompt="Pergunta", system_prompt="Regra original.",
+                                   concise_if_compact=enabled, json_mode=json_mode))
+    payload = transport.calls[0][0]
+    assert payload["messages"][0]["content"].startswith("Regra original.")
+    assert ("até 35 palavras" in payload["messages"][0]["content"]) is expected
+    assert payload["options"]["num_predict"] == budget.text_predict
+
+
+def test_writing_context_opt_in_does_not_change_chat_or_memory_policy(monkeypatch):
+    from nexus.agent.writing import writing_request
+    from nexus.models.ollama_provider import OllamaProvider
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+    transport = Transport()
+    provider = OllamaProvider(model="tiny", transport=transport)
+    provider.resource_budget = ResourceBudget.detect(requested="eco", total_bytes=4 * GIB,
+                                                     available_bytes=3 * GIB, cores=2)
+    provider.generate(ModelRequest(prompt="Pergunta"))
+    provider.generate(writing_request("revisar", "O curso tem 80 horas."))
+    regular, writing = [call[0] for call in transport.calls]
+    assert regular["options"]["num_ctx"] == 768
+    assert regular["options"]["num_predict"] == 128
+    assert writing["options"]["num_ctx"] == 1536
+    assert writing["options"]["num_predict"] == 192
+    assert writing["options"]["num_batch"] == regular["options"]["num_batch"]
+    assert writing["options"]["num_thread"] == regular["options"]["num_thread"]
+    assert writing["keep_alive"] == regular["keep_alive"] == "0s"
+
+def test_eco_larger_machine_checks_model_size_under_pressure(monkeypatch):
+    from nexus.models.ollama_provider import OllamaProvider
+    class SizedTransport(Transport):
+        def model_size(self, name):
+            return 1400 * MIB
+    transport = SizedTransport()
+    provider = OllamaProvider(model="tiny", transport=transport)
+    provider.resource_budget = ResourceBudget.detect(requested="eco", total_bytes=6 * GIB,
+                                                      available_bytes=3 * GIB, cores=2)
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 1500))
+    with pytest.raises(ModelProviderResourceError, match="não cabe"):
+        provider.generate(ModelRequest(prompt="Oi"))
+    assert not transport.calls
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+    assert provider.generate(ModelRequest(prompt="Oi")).content
+
+
+@pytest.mark.parametrize("recovers", [True, False])
+def test_zero_keepalive_waits_for_own_recent_unload(monkeypatch, recovers):
+    import nexus.models.ollama_provider as module
+    class SizedTransport(Transport):
+        def model_size(self, name):
+            return 1400 * MIB
+    transport = SizedTransport()
+    provider = module.OllamaProvider(model="tiny", transport=transport)
+    provider.resource_budget = ResourceBudget.detect(requested="eco", total_bytes=6 * GIB,
+                                                       available_bytes=3 * GIB, cores=2)
+    clock = [100.0]
+    monkeypatch.setattr(module, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(module, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 2500))
+    provider.generate(ModelRequest(prompt="Primeiro"))
+    assert transport.calls[0][0]["keep_alive"] == "0s"
+    assert provider._compact_expiry == 105.0
+    monkeypatch.setattr(ResourceBudget, "available_now_mib",
+                        staticmethod(lambda: 2500 if recovers and clock[0] >= 101 else 1500))
+    if recovers:
+        provider.generate(ModelRequest(prompt="Segundo"))
+        assert 101 <= clock[0] < 105 and len(transport.calls) == 2
+    else:
+        with pytest.raises(ModelProviderResourceError, match="1912 MiB"):
+            provider.generate(ModelRequest(prompt="Segundo"))
+        assert clock[0] == 105 and len(transport.calls) == 1
+        assert provider._compact_expiry == 105.0
+
+
+def test_recent_unload_wait_is_cancellable(monkeypatch):
+    import nexus.models.ollama_provider as module
+    from nexus.models.contracts import ModelProviderError
+    class SizedTransport(Transport):
+        def model_size(self, name):
+            return 1400 * MIB
+    transport = SizedTransport()
+    provider = module.OllamaProvider(model="tiny", transport=transport)
+    budget = ResourceBudget.detect(requested="eco", total_bytes=6 * GIB,
+                                   available_bytes=3 * GIB, cores=2)
+    clock = [100.0]
+    provider._compact_expiry = 105.0
+    monkeypatch.setattr(module, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(module, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 1500))
+    with pytest.raises(ModelProviderError, match="cancelada"):
+        provider._compact_keep_alive(budget, streaming=True, is_cancelled=lambda: clock[0] >= 100.2)
+    assert clock[0] < 105 and not transport.calls
+
+
+def test_rc39_concise_policy_never_changes_writing_request(monkeypatch):
+    from nexus.models.ollama_provider import OllamaProvider
+    transport = Transport()
+    provider = OllamaProvider(model="tiny", transport=transport)
+    provider.resource_budget = ResourceBudget.detect(requested="eco", total_bytes=4 * GIB,
+                                                      available_bytes=3 * GIB, cores=2)
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+    provider.generate(ModelRequest(prompt="Tema", system_prompt="Escreva uma seção.",
+                                   writing_context=True, concise_if_compact=True))
+    assert transport.calls[0][0]["messages"][0]["content"] == "Escreva uma seção."
+    assert transport.calls[0][0]["options"]["num_predict"] == 192
+
+
+@pytest.mark.parametrize("mode,gib,streaming,concise,writing,expected", [
+    ("eco", 4, True, True, False, 1),
+    ("eco", 4, True, False, False, 2),
+    ("eco", 4, False, True, False, 2),
+    ("eco", 4, True, True, True, 2),
+    ("eco", 8, True, True, False, 2),
+    ("balanced", 16, True, True, False, 4),
+])
+def test_rc40_compact_interactive_threads_leave_scheduling_headroom(
+        monkeypatch, mode, gib, streaming, concise, writing, expected):
+    from nexus.models.ollama_provider import OllamaProvider
+
+    class StreamingTransport(Transport):
+        def chat_stream(self, *, payload, timeout, on_partial, is_cancelled):
+            result = self.chat(payload=payload, timeout=timeout)
+            on_partial(result["message"]["content"])
+            return result
+
+    budget = ResourceBudget.detect(requested=mode, total_bytes=gib * GIB,
+                                   available_bytes=3 * GIB, cores=4)
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+    transport = StreamingTransport()
+    provider = OllamaProvider(model="tiny", transport=transport)
+    provider.resource_budget = budget
+    request = ModelRequest(prompt="Redes de computadores", think=False,
+                           concise_if_compact=concise, writing_context=writing)
+    seen = []
+    if streaming:
+        result = provider.generate_stream(request, on_partial=seen.append,
+                                          is_cancelled=lambda: False)
+        assert seen == [result.content]
+    else:
+        result = provider.generate(request)
+    options = transport.calls[0][0]["options"]
+    assert result.done and options["num_thread"] == expected
+    assert options["num_batch"] == budget.text_options(request.context_length,
+                                                      request.max_output_tokens)["num_batch"]
+    if writing:
+        assert options["num_predict"] == 192
+    else:
+        assert options["num_predict"] == budget.text_predict

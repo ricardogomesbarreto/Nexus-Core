@@ -113,8 +113,9 @@ class OllamaProvider:
             raise ModelProviderResourceError("Tamanho do modelo inválido.")
         size_mib = (size + 1024**2 - 1) // 1024**2
         required = max(1024, size_mib + 512)
-        # The previous turn may still own its short lease. Recheck on the
-        # worker, never discount resident weights or bypass the cold-load guard.
+        # Even keep_alive=0s can return before the runner releases its pages.
+        # Wait only after our own recent inference, on the worker; never
+        # discount resident weights or bypass the cold-load guard.
         deadline = min(self._compact_expiry, monotonic() + 5)
         while True:
             if is_cancelled and is_cancelled():
@@ -126,7 +127,8 @@ class OllamaProvider:
             if available is None or remaining <= 0:
                 raise ModelProviderResourceError(
                     "O modelo local não cabe com segurança na memória disponível "
-                    "para o perfil de 4 GB. Libere RAM ou configure um modelo menor."
+                    f"para o perfil Eco (disponível: {available if available is not None else 'desconhecida'} MiB; "
+                    f"mínimo estimado: {required} MiB). Libere RAM ou configure um modelo menor."
                 )
             sleep(min(0.1, remaining))
 
@@ -137,13 +139,18 @@ class OllamaProvider:
                 "request deve ser ModelRequest"
             )
 
+        budget = getattr(self, "resource_budget", None)
         messages = []
 
         if request.system_prompt is not None:
             messages.append(
                 {
                     "role": "system",
-                    "content": request.system_prompt,
+                    "content": (request.system_prompt + "\nPergunta simples: responda em 1 a 2 frases, até 35 palavras, sem repetir a pergunta. Se pedirem detalhes, explique o necessário."
+                                if budget is not None and budget.mode == "eco"
+                                and request.concise_if_compact and not request.json_mode
+                                and not request.writing_context
+                                else request.system_prompt),
                 }
             )
 
@@ -168,9 +175,9 @@ class OllamaProvider:
             payload["format"] = request.response_schema or "json"
         if request.max_output_tokens is not None:
             payload["options"]["num_predict"] = request.max_output_tokens
-        budget = getattr(self, "resource_budget", None)
         if budget is not None:
-            if budget.compact:
+            if budget.mode == "eco":
+                # Apply the same size admission on pressured larger desktops.
                 payload["keep_alive"] = self._compact_keep_alive(
                     budget, streaming=on_partial is not None, is_cancelled=is_cancelled,
                 )
@@ -182,6 +189,18 @@ class OllamaProvider:
             payload["options"].update(budget.text_options(
                 request.context_length, request.max_output_tokens,
             ))
+            # Leave CPU scheduling headroom for Tk during interactive compact
+            # conversation. This limits inference threads, not CPU affinity;
+            # the runtime may still have other worker threads.
+            if (budget.compact and on_partial is not None
+                    and request.concise_if_compact and not request.writing_context
+                    and not request.json_mode):
+                payload["options"]["num_thread"] = 1
+            if request.writing_context and budget.mode == "eco":
+                # Only short explicit writing requests. Retain the existing
+                # threads, batch, keepalive and memory admission policy.
+                payload["options"]["num_ctx"] = min(request.context_length, 1536)
+                payload["options"]["num_predict"] = min(request.max_output_tokens or 192, 192)
 
         try:
             if on_partial is None:
@@ -220,7 +239,9 @@ class OllamaProvider:
             ) from exc
 
         finally:
-            if payload.get("keep_alive") == "4s":
+            if budget is not None and budget.mode == "eco" and payload.get("keep_alive") in ("0s", "4s"):
+                # The unload is asynchronous, including zero-second leases.
+                # Do not extend the window on admission failure (before try).
                 self._compact_expiry = monotonic() + 5
 
         return self._parse_response(
@@ -254,6 +275,7 @@ class OllamaProvider:
                 output_tokens=(
                     raw_response["eval_count"]
                 ),
+                truncated=raw_response.get("done_reason") == "length",
             )
 
             if response.done is not True:

@@ -40,7 +40,7 @@ from nexus.desktop.presentation import (
 from nexus.models.resource_budget import ResourceBudget
 from nexus.security.paths import PathSecurity
 from nexus.voice import LocalRecognizer, LocalSpeaker, VoiceError
-from nexus.voice.speech_text import readable_model_text, speech_from_model_text
+from nexus.voice.speech_text import readable_model_text, speech_from_model_text, spoken_visual_notice
 from nexus.voice.wake import extract_utterance
 from nexus.vision import LocalVision, VisionError, VisionInputError
 from nexus.vision.camera_stream import CameraStream
@@ -149,6 +149,8 @@ class DesktopWindow:
         self._network_events: Queue[str] = Queue()
         self._network_watcher: PassiveConnectivityWatcher | None = None
         self._network_state = None
+        self._last_network_refresh = float("-inf")
+        self._last_progress_second = -1
         self._camera_preview = None
         self._created_image_path: str | None = None
         self._created_image_window = None
@@ -936,6 +938,8 @@ class DesktopWindow:
         """Update one temporary assistant turn on Tk's thread, with bounded text."""
         if self._cancel_requested or self._closing or not self._busy:
             return
+        if self._stream_start is not None and message == self._displayed_preview:
+            return
         self.transcript.configure(state="normal")
         if self._stream_start is None:
             self._stream_start = "preview_start"
@@ -1120,6 +1124,7 @@ class DesktopWindow:
         self._operation_kind = "chat"
         self._operation_started = monotonic()
         self._last_progress_interval = 0
+        self._last_progress_second = -1
         self._chat_source = channel
         self._cancel_requested = False
         live_event("chat", "iniciado", source=channel)
@@ -1541,6 +1546,10 @@ class DesktopWindow:
             if self._cancel_requested or self._closing:
                 raise VisionError("Análise cancelada.")
             service = self.vision if self.vision is not None else LocalVision(settings)
+            if isinstance(service, LocalVision):
+                frame = service.prepare_camera_frame(frame, preserve_text=service.requests_text(question))
+                if self._cancel_requested or self._closing:
+                    raise VisionError("Análise cancelada.")
             result = self._describe_authorized_image(service, frame, question)
             description = result.get("description") if isinstance(result, dict) else None
             if not isinstance(description, str) or not description.strip():
@@ -1665,7 +1674,7 @@ class DesktopWindow:
         if self._listening:
             self._listen_generation += 1
             self.recognizer.stop()
-        if not self._say_response(message):
+        if not self._say_response(spoken_visual_notice(message)):
             self._start_listening()
 
     def _show_camera_frame(self, frame: bytes, source: str = "camera") -> None:
@@ -1729,7 +1738,10 @@ class DesktopWindow:
                 else:
                     image = service.image_from_file(selection)
             elif source == "camera":
-                image = service.camera(selection)
+                if isinstance(service, LocalVision) and service.requests_text(question):
+                    image = service.camera(selection, preserve_text=True)
+                else:
+                    image = service.camera(selection)
             elif source == "window":
                 image = service.selected_screen(window=True)
             elif source == "display":
@@ -1743,7 +1755,9 @@ class DesktopWindow:
             # Only user-authorized captures reach the GUI preview queue.
             # No image is retained in the conversation history.
             self._camera_frames.put((source, image))
-            if isinstance(service, LocalVision) and source in ("window", "display", "screen"):
+            if isinstance(service, LocalVision) and source == "camera" and service.requests_text(question):
+                result = service.describe_camera_text(image, is_cancelled=lambda: self._cancel_requested or self._closing)
+            elif isinstance(service, LocalVision) and source in ("window", "display", "screen"):
                 result = service.describe_screen(
                     image, question=question,
                     is_cancelled=lambda: self._cancel_requested or self._closing,
@@ -1920,6 +1934,11 @@ class DesktopWindow:
         except Empty:
             pass
         if getattr(self.app, "connectivity_monitor", None) is not None:
+            # Cached connectivity state does not need a status query every 80 ms.
+            now = monotonic()
+            if now - getattr(self, "_last_network_refresh", float("-inf")) < 1.0:
+                return
+            self._last_network_refresh = now
             try:
                 snapshot = self.app.status().runtime_snapshot()
                 self._set_network_status("online" if snapshot.network_online else "offline")
@@ -1939,7 +1958,10 @@ class DesktopWindow:
         if self._busy and not self._cancel_requested:
             elapsed = int(monotonic() - self._operation_started)
             if elapsed >= 10:
-                self.status.configure(text=f"Ollama processando há {elapsed} s · Cancelar disponível")
+                # A changing label needs only one update per displayed second.
+                if elapsed != getattr(self, "_last_progress_second", -1):
+                    self.status.configure(text=f"Ollama processando há {elapsed} s · Cancelar disponível")
+                    self._last_progress_second = elapsed
                 interval = elapsed // 10
                 if interval > self._last_progress_interval:
                     self._last_progress_interval = interval
@@ -2151,11 +2173,13 @@ class DesktopWindow:
                             )
                         else:
                             live_event("teste", "falhou", source="voz")
-        while True:
-            try:
-                partial_text = self._stream_text.get_nowait()
-            except Empty:
-                break
+        # The producer keeps only the latest cumulative snapshot. Consume at
+        # most one per Tk tick so a fast producer cannot starve other events.
+        try:
+            partial_text = self._stream_text.get_nowait()
+        except Empty:
+            pass
+        else:
             self._show_partial(partial_text)
         while True:
             try:
@@ -2173,6 +2197,12 @@ class DesktopWindow:
                     live_event("ferramenta", "concluido" if tool_result.success else "falhou",
                                tool=tool_result.tool_name)
                 self._clear_partial()
+                # A final reply is authoritative; discard any queued snapshot
+                # of that turn before a new request may start.
+                try:
+                    self._stream_text.get_nowait()
+                except Empty:
+                    pass
                 self._finish_operation()
                 if cancelled or reply.outcome.error_code == "CANCELLED":
                     self._test_voice_reply_pending = False
@@ -2286,6 +2316,25 @@ class DesktopWindow:
             self._finish_close()
 
 
+def create_desktop_root():
+    """Give Tk/X11 an application identity independent of the Python entry point."""
+    import tkinter as tk
+
+    from nexus.desktop.identity import APP_NAME, WINDOW_CLASS, APP_ICON
+    root = tk.Tk(baseName="nexus-core", className=WINDOW_CLASS)
+    root.tk.call("tk", "appname", APP_NAME)
+    root.title(APP_NAME)
+    root.iconname(APP_NAME)
+    try:
+        icon = tk.PhotoImage(master=root, file=str(APP_ICON))
+        root.iconphoto(True, icon)
+        root._nexus_icon_ref = icon
+    except (OSError, tk.TclError):
+        # An icon failure must not prevent local conversation.
+        pass
+    return root
+
+
 def _run_desktop_window() -> int:
     try:
         import tkinter as tk
@@ -2294,7 +2343,7 @@ def _run_desktop_window() -> int:
         return 2
 
     try:
-        root = tk.Tk()
+        root = create_desktop_root()
     except tk.TclError:
         print("Não foi possível abrir a janela. Verifique a sessão gráfica Linux.", file=sys.stderr)
         return 2

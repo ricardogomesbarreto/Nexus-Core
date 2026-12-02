@@ -7,7 +7,7 @@ import tkinter as tk
 from pathlib import Path
 
 from nexus.desktop.confirmation import DesktopConfirmation
-from nexus.desktop.window import DesktopWindow
+from nexus.desktop.window import DesktopWindow, create_desktop_root
 from nexus.main import build_application
 from nexus.models.resource_budget import ResourceBudget
 
@@ -15,7 +15,11 @@ from nexus.models.resource_budget import ResourceBudget
 def main():
     budget = ResourceBudget.detect()
     assert budget.compact and budget.total_ram_mib < 4000, budget
-    root = tk.Tk()
+    root = create_desktop_root()
+    assert root.winfo_class() == "Nexus core"
+    assert root.tk.call("tk", "appname") == "NEXUS CORE"
+    assert root._nexus_icon_ref.width() == 96
+    assert root._nexus_icon_ref.height() == 96
     confirmation = DesktopConfirmation()
     app = build_application(confirmation_handler=confirmation)
     try:
@@ -59,10 +63,14 @@ def main():
             assert window._busy
             first = None
             max_tick = 0.0
+            max_update = 0.0
+            send_seconds = time.monotonic() - start
             last = start
             while window._busy:
+                update_start = time.monotonic()
                 root.update()
                 now = time.monotonic()
+                max_update = max(max_update, now - update_start)
                 max_tick = max(max_tick, now - last)
                 last = now
                 if first is None and window._stream_start is not None:
@@ -79,7 +87,8 @@ def main():
             assert first is not None, "No incremental preview appeared"
             assert len(window.session.history) <= window.session.MAX_TURNS
             print(f"turn={i+1} first_visible_s={first} total_s={now-start:.3f} "
-                  f"max_ui_tick_s={max_tick:.3f} cpu_s={cpu_seconds()-cpu_start:.3f} warm={warm}", flush=True)
+                  f"max_ui_tick_s={max_tick:.3f} max_root_update_s={max_update:.3f} "
+                  f"send_seconds={send_seconds:.3f} cpu_s={cpu_seconds()-cpu_start:.3f} warm={warm}", flush=True)
             ui_ticks.append(max_tick)
             if i not in cancelled_turns:
                 completed_metrics.append((first, now-start))
@@ -93,7 +102,8 @@ def main():
                           "first_max_s": round(max(m[0] for m in completed_metrics), 3),
                           "total_median_s": round(statistics.median(m[1] for m in completed_metrics), 3),
                           "total_max_s": round(max(m[1] for m in completed_metrics), 3),
-                          "max_ui_tick_s": round(max(ui_ticks), 3)}, ensure_ascii=False), flush=True)
+                          "max_ui_tick_s": round(max(ui_ticks), 3),
+                          "cgroup_peak_bytes": int(Path("/sys/fs/cgroup/memory.peak").read_text())}, ensure_ascii=False), flush=True)
         idle_start = time.monotonic()
         while loaded_models():
             root.update()

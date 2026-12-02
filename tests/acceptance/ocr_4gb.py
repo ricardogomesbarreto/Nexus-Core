@@ -68,6 +68,11 @@ def main():
     assert all(line in fold(result["description"]) for line in expected)
     print(json.dumps({"benchmark": "integrated_ocr", "seconds": round(time.monotonic() - start, 3),
                       "matched_lines": len(expected), "ollama_used": False}), flush=True)
+    photo = LocalVision(Settings(), transport=NoOllama()).describe_camera_text(original.getvalue(), is_cancelled=lambda: False)
+    assert all(line in fold(photo["description"]) for line in expected)
+    assert 0 <= photo["ocr_mean_word_confidence"] <= 100
+    print(json.dumps({"benchmark": "camera_ocr_confidence", "confidence": photo["ocr_mean_word_confidence"],
+                      "uncertain": photo["ocr_uncertain"], "matched_lines": len(expected), "physical_webcam": False}), flush=True)
 
 
 if __name__ == "__main__":

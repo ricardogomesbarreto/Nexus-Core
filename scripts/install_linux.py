@@ -763,6 +763,8 @@ def main(argv: list[str] | None = None) -> int:
         home = install_managed_python()
         executable = write_launcher(home)
         recovery = write_recovery_launcher(home)
+        from nexus.desktop.identity import install_desktop_entry
+        desktop_entry = install_desktop_entry(executable=executable)
         screen_ocr = prepare_screen_ocr()
         female_voice = prepare_female_voice()
         neural_voice = prepare_neural_voice(home)
@@ -779,6 +781,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     print(f"Instalação concluída: {executable}")
     print(f"Recuperação offline instalada: {recovery}")
+    print(f"Atalho NEXUS CORE: {desktop_entry}")
     print("Executar: ~/.local/bin/nexus-core")
     print("PostgreSQL: login local somente leitura confirmado antes da ativação.")
     print("Diagnóstico adicional: ~/.local/bin/nexus-core --ubuntu-preflight "

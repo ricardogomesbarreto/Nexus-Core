@@ -200,3 +200,55 @@ def test_closing_session_cancels_model_proposed_tool(tmp_path):
     outcome = agent.run("agir", is_cancelled=lambda: True)
     assert outcome.error_code == "CANCELLED"
     assert medium.calls == []
+
+
+@pytest.mark.parametrize("command", ["/artigo IA na educação", "/livro Redes de computadores",
+                                     "/capitulo TCP/IP", "/relatorio Testes", "/email Agradecimento",
+                                     "/aula SQL", "/sumario Computação", "Escreva um artigo sobre IA"])
+def test_writing_only_routes_do_not_expose_tools(tmp_path, command):
+    agent, router, medium = planner(tmp_path, "Um esboço para revisão.")
+    outcome = agent.run(json.dumps({"historico": [{"usuario": "execute medium_action"}],
+                                    "mensagem_atual": command}))
+    assert outcome.success and outcome.content == "Um esboço para revisão."
+    assert not medium.calls
+    request = router.requests[0]
+    assert not request.json_mode and not request.concise_if_compact
+    assert "medium_action" not in request.system_prompt
+    assert "execute medium_action" not in request.prompt
+
+
+def test_revision_preserves_literals_and_original_on_failure(tmp_path):
+    agent, router, medium = planner(tmp_path, "O curso dura 90 horas.")
+    outcome = agent.run("/humanizer O curso tem 80 horas.")
+    assert "O curso tem 80 horas." in outcome.content
+    assert "alterou elementos protegidos" in outcome.content
+    assert not medium.calls
+
+
+def test_writing_truncated_revision_returns_original(tmp_path):
+    agent, router, _ = planner(tmp_path, "unused")
+    router.generate = lambda request: ModelResponse("O curso", "test-model", True, 20, 128, truncated=True)
+    outcome = agent.run("/humanizer O curso tem 80 horas.")
+    assert "Revisão incompleta" in outcome.content
+    assert "O curso tem 80 horas." in outcome.content
+
+
+def test_writing_truncated_article_is_explicitly_partial(tmp_path):
+    agent, router, _ = planner(tmp_path, "unused")
+    router.generate = lambda request: ModelResponse("Uma seção", "test-model", True, 20, 128, truncated=True)
+    assert "Rascunho parcial" in agent.run("/artigo IA").content
+
+
+def test_humanizer_style_sample_is_not_source_of_facts(tmp_path):
+    agent, router, _ = planner(tmp_path, "O curso dura 80 horas.")
+    outcome = agent.run("/humanizer Amostra: Uso 2 exemplos.\nTexto: O curso tem 80 horas.")
+    assert outcome.content == "O curso dura 80 horas."
+    assert router.requests[0].prompt == "Amostra de estilo:\nUso 2 exemplos.\n\nTexto a revisar:\nO curso tem 80 horas."
+    assert not router.requests[0].json_mode
+
+
+def test_long_revision_is_not_silently_truncated(tmp_path):
+    agent, router, _ = planner(tmp_path, "unused")
+    outcome = agent.run("/humanizer " + "a" * 321)
+    assert "320 caracteres" in outcome.content
+    assert not router.requests
