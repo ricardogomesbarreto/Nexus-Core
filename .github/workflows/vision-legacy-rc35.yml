@@ -1,4 +1,4 @@
-name: Legacy Moondream compatibility (RC41)
+name: Legacy Moondream compatibility (RC42)
 on:
   pull_request:
   workflow_dispatch:
@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   legacy-moondream:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'release/0.9.21rc41'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'release/0.9.21rc42'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:

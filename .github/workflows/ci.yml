@@ -58,9 +58,13 @@ jobs:
           docker run --rm --memory=4000000000 --memory-swap=4000000000 --cpus=2 nexus-compact-test
       - name: Verificar executável Linux
         run: nexus-core --version
-      - name: Wheel — instalação limpa, atualização e rollback RC40/RC41
+      - name: Wheel — instalação limpa, atualização e rollback RC41/RC42
         shell: bash
-        run: bash tests/acceptance/distribution_rc41.sh
+        run: bash tests/acceptance/distribution_rc42.sh
+      - name: PostgreSQL — backup, restauração e integridade transacional
+        env:
+          NEXUS_RC42_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: python tests/acceptance/postgres_recovery_rc42.py
 
   candidate_tag:
     name: Marcar candidato v0.9.12-rc.2 após CI da main
