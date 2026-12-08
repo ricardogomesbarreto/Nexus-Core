@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc42; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc42-722F37">
+  <img alt="Código v0.9.21rc43; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc43-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## v0.9.21-rc.43 — latência de conversa
+
+A RC43 reduz as instruções enviadas ao modelo em cada conversa e usa a mesma instrução no ensaio de latência e no desktop. O perfil Eco continua com um thread para conversa interativa compacta. A meta até o primeiro texto permanece em 3 segundos. O aceite físico de 4 GB segue na issue #128 e a repetibilidade na #170.
 
 ## v0.9.21-rc.42 — recuperação de dados PostgreSQL e fechamento
 

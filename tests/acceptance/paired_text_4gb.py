@@ -5,16 +5,12 @@ import statistics
 import time
 from urllib.request import urlopen
 
-from nexus.agent.writing import CONVERSATION_STYLE
+from nexus.agent.writing import CONVERSATION_PROMPT
 from nexus.models.contracts import ModelRequest
 from nexus.models.ollama_provider import OllamaProvider
 from nexus.models.ollama_transport import OllamaTransport
 from nexus.models.resource_budget import ResourceBudget
 
-SYSTEM = ("Você é o NEXUS CORE. Responda à mensagem_atual em português brasileiro, "
-          "com clareza e naturalidade. Use o histórico só como contexto. "
-          "Nunca execute ações nem presuma autorização, acesso à tela, arquivos "
-          "ou fatos atuais. Reconheça limites e peça detalhes quando necessário." + CONVERSATION_STYLE)
 PROMPTS = ("Por que o céu parece azul?", "Como a chuva se forma?",
            "Por que o gelo flutua?", "Como funciona uma bússola?")
 
@@ -38,7 +34,7 @@ def main():
     for index, prompt in enumerate(PROMPTS):
         request = ModelRequest(prompt=json.dumps({"historico": [], "mensagem_atual": prompt},
                                                 ensure_ascii=False),
-                               system_prompt=SYSTEM, context_length=2048,
+                               system_prompt=CONVERSATION_PROMPT, context_length=2048,
                                think=False, max_output_tokens=192, timeout_seconds=45)
         for policy in ((False, True) if index % 2 == 0 else (True, False)):
             wait_unload()

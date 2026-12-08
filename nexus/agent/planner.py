@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from nexus.agent.writing import CONVERSATION_STYLE, writing_intent, writing_request, complete_revision, complete_draft, conservative_revision
+from nexus.agent.writing import CONVERSATION_PROMPT, CONVERSATION_STYLE, writing_intent, writing_request, complete_revision, complete_draft, conservative_revision
 from nexus.models.contracts import ModelError, ModelProviderResourceError, ModelProviderTimeoutError, ModelProviderUnavailableError, ModelRequest, ModelResponse
 from nexus.security import PermissionDecision
 from nexus.tools import ContractViolation, ToolExecutor, ToolRegistry, ToolResult
@@ -425,13 +425,7 @@ class AgentPlanner:
             # local models. This branch can only be displayed, never executed.
             request = ModelRequest(
                 prompt=prompt,
-                system_prompt=(
-                    "Você é o NEXUS CORE. Responda à mensagem_atual em português brasileiro, "
-                    "com clareza e naturalidade. Use o histórico só como contexto. "
-                    "Nunca execute ações nem presuma autorização, acesso à tela, arquivos "
-                    "ou fatos atuais. Reconheça limites e peça detalhes quando necessário."
-                    + CONVERSATION_STYLE
-                ),
+                system_prompt=CONVERSATION_PROMPT,
                 context_length=2048, think=False, max_output_tokens=192,
                 timeout_seconds=45, concise_if_compact=True,
             )
