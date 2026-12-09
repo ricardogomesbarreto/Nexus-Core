@@ -55,7 +55,8 @@ jobs:
         if: hashFiles('tests/acceptance/Dockerfile') != ''
         run: |
           docker build -f tests/acceptance/Dockerfile -t nexus-compact-test .
-          docker run --rm --memory=4000000000 --memory-swap=4000000000 --cpus=2 nexus-compact-test
+          # Largest whole 4 KiB page count below the decimal 4 GB acceptance limit.
+          docker run --rm --memory=3999997952 --memory-swap=3999997952 --cpus=2 nexus-compact-test
       - name: Verificar executável Linux
         run: nexus-core --version
       - name: Wheel — instalação limpa, atualização e rollback RC42/RC43
