@@ -1009,7 +1009,7 @@ class DesktopWindow:
         gc.collect()
 
     def _suggest(self):
-        if self._busy or self._closing:
+        if self._busy or self._pending_questions or self._closing:
             return
         self.input.delete("1.0", "end")
         self.input.insert(
@@ -1193,7 +1193,7 @@ class DesktopWindow:
             self.recognizer.stop()
         if self._speaking:
             self._stop_speaking()
-        self.status.configure(text="Processando localmente…")
+        self.status.configure(text=f"Processando localmente… · Fila: {len(self._pending_questions)}/8")
         self._refresh_activity_badge()
         if queued:
             self._start_worker(self._answer, message, advisory_only, True)

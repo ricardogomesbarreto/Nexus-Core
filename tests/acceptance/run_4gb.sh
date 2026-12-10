@@ -56,6 +56,9 @@ run_stage gate_repeat python3 tests/acceptance/quality_gate.py "$repeat_report"
 # Separate text-only model: download only in this disposable CI session.
 run_stage light_model timeout 8m ollama pull qwen2.5:1.5b
 run_stage adaptive_text timeout 5m python3 tests/acceptance/adaptive_text_rc44.py
-run_stage queued_text timeout 8m xvfb-run -a python3 tests/acceptance/queued_text_rc48.py
+run_stage queued_text bash -o pipefail -c '
+  NEXUS_RESOURCE_PROFILE=eco timeout 4m xvfb-run -a python3 tests/acceptance/queued_text_rc48.py &&
+  NEXUS_RESOURCE_PROFILE=balanced timeout 4m xvfb-run -a python3 tests/acceptance/queued_text_rc48.py
+'
 cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat
 python3 tests/acceptance/session_gate.py "$stage_report" /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak

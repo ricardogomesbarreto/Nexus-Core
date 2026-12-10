@@ -44,6 +44,9 @@ def main():
         turns = window.session.history[-6:]
         assert [q for q, _ in turns] == questions, turns
         assert all(a.strip() for _, a in turns)
+        from nexus.desktop.conversation import _same_reply
+        assert not any(_same_reply(a, b) for i, (_, a) in enumerate(turns)
+                       for _, b in turns[i+1:]), turns
         assert window.input.get("1.0", "end-1c") == "Rascunho não enviado"
         assert enqueue_s < 1.0 and max_tick < 0.10, (enqueue_s, max_tick)
         deadline = time.monotonic() + 15
@@ -54,7 +57,8 @@ def main():
             assert time.monotonic() < deadline, "Model remained loaded"
             root.update()
             time.sleep(0.1)
-        print(json.dumps({"benchmark": "queued_text_4gb", "submitted": len(questions),
+        print(json.dumps({"benchmark": "queued_text_4gb", "profile": ResourceBudget.detect().mode,
+                          "submitted": len(questions),
                           "completed": len(turns), "enqueue_s": round(enqueue_s, 3),
                           "elapsed_s": round(time.monotonic()-start, 3),
                           "max_ui_tick_s": round(max_tick, 3),
