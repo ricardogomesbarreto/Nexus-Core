@@ -11,7 +11,7 @@ python -m pip install 'build==1.3.0'
 python -m build --wheel --outdir "$work/wheels" "$work/previous"
 python -m build --wheel --outdir "$work/wheels" .
 old="$work/wheels/nexus_core-0.9.21rc41-py3-none-any.whl"
-new="$work/wheels/nexus_core-0.9.21rc42-py3-none-any.whl"
+new="$work/wheels/nexus_core-0.9.21rc44-py3-none-any.whl"
 test -s "$old" && test -s "$new"
 python -m zipfile --test "$old"
 python -m zipfile --test "$new"
@@ -31,9 +31,9 @@ check() {
   test "$(cat "$XDG_STATE_HOME/acceptance-marker")" = preserve-rc42
 }
 "$py" -m pip install "$new"
-check 0.9.21rc42
+check 0.9.21rc44
 "$py" -m pip install --no-deps "$old"
 check 0.9.21rc41
 "$py" -m pip install --no-deps "$new"
-check 0.9.21rc42
+check 0.9.21rc44
 echo 'Distribution smoke: clean install, rollback and upgrade passed; database migration and physical device acceptance are separate.'

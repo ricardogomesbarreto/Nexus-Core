@@ -168,9 +168,21 @@ def _stop_owned_services() -> bool:
         if not _allowed(scope, unit) or not _IDENTITY.fullmatch(identity):
             continue
         try:
-            if _systemctl(scope, "is-active", "--quiet", unit).returncode != 0:
+            active = _systemctl(scope, "is-active", "--quiet", unit).returncode
+            if active == 3:  # confirmed inactive or failed
                 continue
-            if _invocation(scope, unit) != identity:
+            if active != 0:
+                failed.append(line)
+                print(f"[NEXUS] Estado de {unit} indisponível; registro preservado.",
+                      file=sys.stderr)
+                continue
+            current = _invocation(scope, unit)
+            if not current:
+                failed.append(line)
+                print(f"[NEXUS] Identidade de {unit} indisponível; registro preservado.",
+                      file=sys.stderr)
+                continue
+            if current != identity:
                 continue
             command = (["sudo", "-n", "systemctl", "stop", unit]
                        if scope == "system" else ["systemctl", "--user", "stop", unit])

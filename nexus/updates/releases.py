@@ -40,9 +40,20 @@ def version_tuple(version: str) -> tuple[int, int, int]:
     return tuple(int(x) for x in version.split("."))
 
 
+def installed_version_key(version: str) -> tuple[int, int, int, int]:
+    """Compare an installed canonical RC/dev version with stable releases, not RC assets."""
+    if type(version) is not str:
+        raise UpdateError("Versão instalada inválida.")
+    match = re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:(?:rc|\.dev)(0|[1-9][0-9]*))?", version)
+    if match is None:
+        raise UpdateError("Versão instalada inválida.")
+    major, minor, patch, candidate = match.groups()
+    return int(major), int(minor), int(patch), int(candidate is None)
+
+
 def parse_release(payload: str, current_version: str) -> ReleaseWheel | None:
     """Check all metadata before accepting a newer, stable, trusted artifact."""
-    current = version_tuple(current_version)
+    current = installed_version_key(current_version)
     if type(payload) is not str or len(payload.encode("utf-8")) > MAX_METADATA:
         raise UpdateError("Metadados de atualização inválidos.")
     try:
@@ -55,7 +66,7 @@ def parse_release(payload: str, current_version: str) -> ReleaseWheel | None:
     if type(tag) is not str or not tag.startswith("v"):
         raise UpdateError("Tag de release inválida.")
     version = tag[1:]
-    if version_tuple(version) <= current:
+    if (*version_tuple(version), 1) <= current:
         return None
     filename = f"nexus_core-{version}-py3-none-any.whl"
     expected = (

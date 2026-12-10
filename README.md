@@ -17,6 +17,10 @@
 
 # Nexus Core
 
+## v0.9.21-rc.44 — candidata corretiva de memória e instalação
+
+Corrige leitura de cgroup ilimitado, mantém reserva de 512 MiB, valida admissão também no modo normal e usa `qwen3:0.6b` já instalado quando o modelo padrão não cabe. O modelo explicitamente escolhido é preservado; `NEXUS_TEXT_MODEL_FALLBACK=1` permite alternativa para o padrão explicitamente escolhido, `0` desativa. Sem download em tempo de conversa e sem fallback de propostas JSON de ferramentas. Instale o leve uma vez com `ollama pull qwen3:0.6b` após iniciar os serviços. Integra a migração segura de versões dev/rc e diagnóstico de encerramento. Candidata em validação; não equivale a release estável nem garante inferência com RAM esgotada. [Notas](docs/RELEASE_NOTES_v0.9.21rc44.md).
+
 ## Estado revisado — 10/12/2026
 
 | Referência | Estado confirmado no GitHub |

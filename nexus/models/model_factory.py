@@ -1,3 +1,5 @@
+import os
+
 from nexus.models.ollama_provider import OllamaProvider
 from nexus.models.ollama_transport import OllamaTransport
 from nexus.models.router import ModelRouter
@@ -30,6 +32,13 @@ def build_model_router(
         # The budget is a pure, local hardware query with no inference.
         from nexus.models.resource_budget import ResourceBudget
         provider.resource_budget = ResourceBudget.detect()
+        # Automatic selection is enabled only for the default model. An
+        # explicit model remains pinned unless the user opts in.
+        choice = os.environ.get("NEXUS_TEXT_MODEL_FALLBACK", "auto")
+        if (settings.local_model_name == "qwen3:1.7b"
+                and (choice == "1" or (choice == "auto" and
+                     "NEXUS_LOCAL_MODEL_NAME" not in os.environ))):
+            provider.fallback_model = "qwen3:0.6b"
 
     return ModelRouter(
         providers=[provider],

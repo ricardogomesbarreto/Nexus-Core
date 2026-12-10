@@ -50,21 +50,29 @@ def _memory_bytes() -> tuple[int | None, int | None]:
         available *= 1024
     # Linux cgroup v2 is used on modern Ubuntu/Debian and other distros.
     # cgroup v1 is supported for older container environments.
+    v2_limit = None
     for name in ("/sys/fs/cgroup/memory.max",
                  "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
         try:
             limit = _positive_int(Path(name).read_text(encoding="ascii"))
         except (OSError, ValueError):
             continue
-        if limit is not None and (total is None or limit < total):
-            total = limit
-        break
+        if limit is not None:
+            if total is None or limit < total:
+                total = limit
+            if name == "/sys/fs/cgroup/memory.max":
+                v2_limit = limit
+            break
     try:
-        current = _positive_int(Path("/sys/fs/cgroup/memory.current").read_text())
-        if total is not None and current is not None:
-            working = max(0, current - _reclaimable_file_bytes())
-            remain = max(0, total - working)
-            available = min(available, remain) if available is not None else remain
+        # With memory.max=max this counter may cover the entire host.
+        # MemAvailable already includes host pressure; subtracting it again
+        # incorrectly rejects safe local inference on ordinary desktops.
+        if v2_limit is not None:
+            current = _positive_int(Path("/sys/fs/cgroup/memory.current").read_text())
+            if current is not None:
+                working = max(0, current - _reclaimable_file_bytes())
+                remain = max(0, v2_limit - working)
+                available = min(available, remain) if available is not None else remain
     except (OSError, ValueError):
         pass
     return total, available

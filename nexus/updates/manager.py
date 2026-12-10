@@ -9,10 +9,10 @@ import sys
 import tempfile
 import venv
 
-from .recovery import RecoveryError, maintenance_lock
+from .recovery import RecoveryError, VERSION as LOCAL_VERSION, maintenance_lock
 from .verification import RuntimeVerificationError, verify_installed_runtime
 from .releases import (
-    ReleaseWheel, UpdateError, download_verified, latest_release, version_tuple,
+    ReleaseWheel, UpdateError, download_verified, latest_release, version_tuple, installed_version_key,
 )
 
 
@@ -177,7 +177,7 @@ def _checked_current(home: Path) -> Path:
     current = target.resolve(strict=True)
     if current.parent != versions.resolve(strict=True):
         raise UpdateError("O link atual aponta para fora da instalação.")
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", current.name):
+    if LOCAL_VERSION.fullmatch(current.name) is None:
         raise UpdateError("Versão instalada inválida.")
     if not (current / "bin/python").is_file():
         raise UpdateError("Executável da instalação não encontrado.")
@@ -226,7 +226,7 @@ def _previous_target(home: Path, versions: Path) -> Path | None:
     except (OSError, RuntimeError) as exc:
         raise UpdateError("Versão anterior não pode ser verificada.") from exc
     if (target.parent != versions.resolve(strict=True)
-            or not re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+", target.name)):
+            or LOCAL_VERSION.fullmatch(target.name) is None):
         raise UpdateError("Versão anterior aponta fora da instalação.")
     return target
 
@@ -242,7 +242,8 @@ def _switch_current(home: Path, version_dir: Path) -> None:
     marker = _activation_intent_file(home)
     if marker.exists() or marker.is_symlink():
         raise UpdateError("Ativação interrompida; execute reparo offline.")
-    if version_dir.parent.resolve() != versions.resolve():
+    if (version_dir.parent.resolve() != versions.resolve()
+            or LOCAL_VERSION.fullmatch(version_dir.name) is None):
         raise UpdateError("Caminho de versão inesperado.")
     temp = home / ".current-next"
     new_previous = home / ".previous-next"
@@ -292,7 +293,7 @@ def _install_staged_locked(home: Path, *, current_version: str) -> str | None:
     if not autoupdate_enabled(home):
         return None
     release = pending_release(home)
-    if release is None or version_tuple(release.version) <= version_tuple(current_version):
+    if release is None or (*version_tuple(release.version), 1) <= installed_version_key(current_version):
         return None
     previous = _checked_current(home)
     versions = _private_directory(home / "versions")

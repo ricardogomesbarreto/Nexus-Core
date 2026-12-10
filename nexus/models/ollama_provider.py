@@ -1,4 +1,6 @@
 import math
+import logging
+from dataclasses import replace
 from time import monotonic, sleep
 from collections.abc import Mapping
 
@@ -79,6 +81,7 @@ class OllamaProvider:
         self.transport = transport
         self.timeout = timeout
         self._compact_expiry = 0.0
+        self.fallback_model = None
 
     @property
     def provider_id(self) -> str:
@@ -97,14 +100,14 @@ class OllamaProvider:
             raise ModelValidationError("Streaming não aceita propostas de ferramentas.")
         return self._generate(request, on_partial=on_partial, is_cancelled=is_cancelled)
 
-    def _compact_keep_alive(self, budget, *, streaming, is_cancelled):
+    def _compact_keep_alive(self, budget, *, streaming, is_cancelled, model=None):
         size_query = getattr(self.transport, "model_size", None)
         if not callable(size_query):
             if budget.text_memory_low():
                 raise ModelProviderResourceError("Memória livre insuficiente para iniciar o modelo local.")
             return "0s"
         try:
-            size = size_query(self.model)
+            size = size_query(model or self.model)
         except OllamaTransportError as exc:
             raise ModelProviderResourceError(
                 "Não foi possível verificar o tamanho do modelo local."
@@ -176,11 +179,36 @@ class OllamaProvider:
         if request.max_output_tokens is not None:
             payload["options"]["num_predict"] = request.max_output_tokens
         if budget is not None:
-            if budget.mode == "eco":
-                # Apply the same size admission on pressured larger desktops.
-                payload["keep_alive"] = self._compact_keep_alive(
-                    budget, streaming=on_partial is not None, is_cancelled=is_cancelled,
-                )
+            # Balanced mode must not bypass admission on a busy 8 GB machine.
+            # The default text fallback is local-only, never used for JSON
+            # tool proposals, and never retries a partially generated reply.
+            guarded = budget.mode == "eco" or callable(getattr(self.transport, "model_size", None))
+            if guarded:
+                try:
+                    lease = self._compact_keep_alive(
+                        budget, streaming=on_partial is not None, is_cancelled=is_cancelled,
+                    )
+                except ModelProviderResourceError as primary_error:
+                    if (not self.fallback_model or self.fallback_model == self.model
+                            or request.json_mode or request.think):
+                        raise
+                    if is_cancelled and is_cancelled():
+                        raise ModelProviderError("Solicitação cancelada.") from primary_error
+                    try:
+                        lease = self._compact_keep_alive(
+                            budget, streaming=False, is_cancelled=is_cancelled,
+                            model=self.fallback_model,
+                        )
+                    except ModelProviderResourceError:
+                        raise primary_error
+                    payload["model"] = self.fallback_model
+                    # Keep the fallback bounded even when normal mode was chosen.
+                    budget = replace(budget, mode="eco", num_thread=min(budget.num_thread, 2),
+                                     text_context=min(budget.text_context, 768),
+                                     text_predict=min(budget.text_predict, 128))
+                    logging.getLogger("nexus.models").info(
+                        "Modelo de texto leve selecionado por memória: %s", self.fallback_model)
+                payload["keep_alive"] = lease
             else:
                 if budget.text_memory_low():
                     raise ModelProviderResourceError("Memória livre insuficiente para iniciar o modelo local.")

@@ -254,3 +254,25 @@ def test_installer_rejects_bin_directory_symlink(tmp_path, monkeypatch):
     (tmp_path / ".local/bin").symlink_to(other)
     with pytest.raises(RuntimeError, match="link simbólico"):
         install_linux.write_launcher(home)
+
+
+@pytest.mark.parametrize("old_version", ["v0.9.21rc4", "v0.9.19.dev1"])
+def test_canonical_rc_slots_can_activate_and_launch(tmp_path, old_version):
+    home, current, _ = installed(tmp_path)
+    first = current.parent / old_version
+    current.rename(first)
+    (home / "current").unlink()
+    (home / "current").symlink_to(first)
+    second = current.parent / "v0.9.21rc42"
+    (second / "bin").mkdir(parents=True)
+    second.chmod(0o700)
+    executable = second / "bin/python"
+    executable.write_text("#!/bin/sh\nexit 0\n")
+    executable.chmod(0o700)
+    assert manager._checked_current(home) == first
+    manager._switch_current(home, second)
+    assert (home / "previous").resolve() == first
+    assert entry.validate_current(home) == executable
+    assert manager._checked_current(home) == second
+    manager._switch_current(home, first)
+    assert entry.validate_current(home) == first / "bin/python"
