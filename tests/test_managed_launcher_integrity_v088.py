@@ -256,9 +256,10 @@ def test_installer_rejects_bin_directory_symlink(tmp_path, monkeypatch):
         install_linux.write_launcher(home)
 
 
-def test_canonical_rc_slots_can_activate_and_launch(tmp_path):
+@pytest.mark.parametrize("old_version", ["v0.9.21rc4", "v0.9.19.dev1"])
+def test_canonical_rc_slots_can_activate_and_launch(tmp_path, old_version):
     home, current, _ = installed(tmp_path)
-    first = current.parent / "v0.9.21rc4"
+    first = current.parent / old_version
     current.rename(first)
     (home / "current").unlink()
     (home / "current").symlink_to(first)

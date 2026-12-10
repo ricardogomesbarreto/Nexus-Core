@@ -41,10 +41,10 @@ def version_tuple(version: str) -> tuple[int, int, int]:
 
 
 def installed_version_key(version: str) -> tuple[int, int, int, int]:
-    """Compare an installed canonical RC with stable releases, not RC assets."""
+    """Compare an installed canonical RC/dev version with stable releases, not RC assets."""
     if type(version) is not str:
         raise UpdateError("Versão instalada inválida.")
-    match = re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:rc(0|[1-9][0-9]*))?", version)
+    match = re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:(?:rc|\.dev)(0|[1-9][0-9]*))?", version)
     if match is None:
         raise UpdateError("Versão instalada inválida.")
     major, minor, patch, candidate = match.groups()

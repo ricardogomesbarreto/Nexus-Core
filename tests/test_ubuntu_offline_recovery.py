@@ -184,10 +184,11 @@ def test_no_database_or_application_imports_in_standalone_script():
     assert "os.execv" not in text
 
 
-def test_offline_recovery_recognizes_canonical_rc_slots(tmp_path):
+@pytest.mark.parametrize("old_version", ["v0.9.21rc4", "v0.9.19.dev1"])
+def test_offline_recovery_recognizes_canonical_rc_slots(tmp_path, old_version):
     home, current, previous = make_install(tmp_path)
     first = current.parent / "v0.9.21rc42"
-    second = previous.parent / "v0.9.21rc4"
+    second = previous.parent / old_version
     current.rename(first)
     previous.rename(second)
     for slot, folder in (("current", first), ("previous", second)):

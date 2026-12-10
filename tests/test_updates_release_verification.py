@@ -172,3 +172,13 @@ def test_installed_rc_can_discover_stable_without_allowing_rc_download():
         version_tuple("0.8.2rc42")
     with pytest.raises(UpdateError):
         parse_release(payload, "0.8.2rc../outside")
+
+
+def test_installed_dev_can_discover_stable_without_allowing_dev_download():
+    payload = json.dumps(sample_release())
+    assert parse_release(payload, "0.8.2.dev1").version == VERSION
+    assert parse_release(payload, "0.8.3.dev1") is None
+    with pytest.raises(UpdateError):
+        version_tuple("0.8.2.dev1")
+    with pytest.raises(UpdateError):
+        parse_release(payload, "0.8.2.dev../outside")
