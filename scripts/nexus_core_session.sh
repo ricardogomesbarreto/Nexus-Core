@@ -205,7 +205,14 @@ else
            [[ "$scope" != user || "$unit" != nexus-core-ollama.service ]]; }; then
         continue
       fi
-      if service_active "$scope" "$unit" && [[ "$(invocation_id "$scope" "$unit")" == "$identity" ]]; then
+      if service_active "$scope" "$unit"; then
+        current_identity="$(invocation_id "$scope" "$unit")"
+        if [[ -z "$current_identity" ]]; then
+          printf '[SERVIÇO] Identidade de %s indisponível; registro preservado.\n' "$unit" >&2
+          printf '%s\t%s\t%s\n' "$scope" "$unit" "$identity" >> "$remaining"
+          continue
+        fi
+        if [[ "$current_identity" != "$identity" ]]; then continue; fi
         printf '[SERVIÇO] Parando instância iniciada pelo Nexus: %s\n' "$unit"
         if [[ "$scope" == user ]]; then
           if ! systemctl --user stop "$unit"; then printf '%s\t%s\t%s\n' "$scope" "$unit" "$identity" >> "$remaining"; fi
@@ -219,9 +226,18 @@ else
             printf '%s\t%s\t%s\n' "$scope" "$unit" "$identity" >> "$remaining"
           fi
         fi
+      else
+        active_status=$?
+        if [[ "$active_status" != 3 ]]; then
+          printf '[SERVIÇO] Estado de %s indisponível; registro preservado.\n' "$unit" >&2
+          printf '%s\t%s\t%s\n' "$scope" "$unit" "$identity" >> "$remaining"
+        fi
       fi
     done
-    if [[ -s "$remaining" ]]; then mv -- "$remaining" "$state_file"
+    if [[ -s "$remaining" ]]; then
+      mv -- "$remaining" "$state_file"
+      printf '[SERVIÇO] Parada incompleta: há instâncias pendentes; outros serviços preservados.\n' >&2
+      exit 1
     else rm -f -- "$remaining" "$state_file"; fi
   fi
   printf '[SERVIÇO] Parada das instâncias registradas concluída; outros serviços preservados.\n'

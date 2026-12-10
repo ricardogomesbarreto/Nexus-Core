@@ -371,7 +371,7 @@ class LocalVision:
         names = [name for name in installed if isinstance(name, str)]
         # Prefer the experimentally validated compact model when already
         # installed. Never pull models or override an explicit selection.
-        if not explicit and self.resource_budget.mode == "eco" and "qwen3.5:0.8b" in names:
+        if not explicit and (self.resource_budget.mode == "eco" or self.resource_budget.compact) and "qwen3.5:0.8b" in names:
             return "qwen3.5:0.8b"
         if candidate in names:
             if not candidate.startswith(self.VISION_MODEL_PREFIXES):
@@ -409,10 +409,13 @@ class LocalVision:
         check is deliberately conservative; it never unloads another app's
         model or silently changes the requested vision model.
         """
-        if self.resource_budget.mode != "eco":
+        query_size = getattr(self.transport, "model_size", None)
+        if self.resource_budget.mode != "eco" and not callable(query_size):
             return
         available = self.resource_budget.available_now_mib()
         if available is None:
+            if callable(query_size):
+                raise VisionMemoryError("Não foi possível verificar a RAM disponível para análise visual.")
             return
         if available < 1024:
             raise VisionMemoryError(
@@ -432,7 +435,7 @@ class LocalVision:
         size_mib = (size + 1024 * 1024 - 1) // (1024 * 1024)
         if size_mib + 512 > available:
             raise VisionMemoryError(
-                f"Memória insuficiente para análise visual no perfil eco: "
+                f"Memória insuficiente para análise visual no perfil {self.resource_budget.mode}: "
                 f"{available} MiB disponíveis, modelo '{model_name}' com "
                 f"{size_mib} MiB em disco (mínimo estimado: {size_mib + 512} MiB). Feche aplicativos pesados ou "
                 "configure um modelo visual local menor. Nenhuma imagem foi enviada."
@@ -622,7 +625,24 @@ class LocalVision:
             return self._screen_ocr(image, explicit=True, is_cancelled=is_cancelled)
         model_name = self._installed_vision_model(model)
         check_cancelled()
-        self._check_visual_memory(model_name)
+        try:
+            self._check_visual_memory(model_name)
+        except VisionMemoryError:
+            # Only switch an automatic choice before sending any image.
+            # Do not change an explicit selection or an in-flight request.
+            query = getattr(self.transport, "list_models", None)
+            if (model is not None or os.environ.get("NEXUS_VISION_MODEL", "").strip()
+                    or model_name == "qwen3.5:0.8b" or not callable(query)):
+                raise
+            check_cancelled()
+            try:
+                alternatives = query()
+            except OllamaTransportError as exc:
+                raise VisionError("Não foi possível consultar a alternativa visual local.") from exc
+            if not isinstance(alternatives, list) or "qwen3.5:0.8b" not in alternatives:
+                raise
+            self._check_visual_memory("qwen3.5:0.8b")
+            model_name = "qwen3.5:0.8b"
         check_cancelled()
         # Keep more scene detail for the compact Qwen model without changing
         # its memory admission, thread count, context or output budget.
@@ -632,6 +652,12 @@ class LocalVision:
         normalized = self._normalize_image(image, max_edge=edge)
         check_cancelled()
         options = self.resource_budget.vision_options()
+        visual_keep_alive = self.resource_budget.keep_alive
+        if self.resource_budget.mode == "balanced" and callable(getattr(self.transport, "model_size", None)):
+            # A 45s visual lease can block the next text turn on a busy PC.
+            visual_keep_alive = "0s"
+            options["num_thread"] = min(options["num_thread"], 2)
+            options["num_batch"] = min(options["num_batch"], 64)
         if model_name.startswith("moondream:"):
             # Image embeddings occupy context too. The compact 768-token
             # budget can leave almost no room for the question and answer.
@@ -643,7 +669,12 @@ class LocalVision:
                 # than multi-instruction prompts. Preserve custom questions.
                 prompt = "Describe this image in Portuguese."
         if model_name.startswith("qwen3.5:"):
-            options["num_ctx"] = 2048
+            # The 4 GB trial reached its memory ceiling during visual and
+            # mixed workloads. Reduce KV context and batch only on compact
+            # hardware; keep image detail and the memory admission reserve.
+            options["num_ctx"] = 1536 if self.resource_budget.compact else 2048
+            if self.resource_budget.compact:
+                options["num_batch"] = min(options["num_batch"], 8)
             options["temperature"] = 0.0
         payload = {
             "model": model_name,
@@ -653,7 +684,7 @@ class LocalVision:
             }],
             "stream": False,
             "options": options,
-            "keep_alive": self.resource_budget.keep_alive,
+            "keep_alive": visual_keep_alive,
         }
         if model_name.startswith("qwen3.5:"):
             payload["think"] = False

@@ -6,7 +6,7 @@ from pathlib import Path
 STAGES = (
     "desktop_initial", "gate_initial", "paired_text", "writing", "ocr",
     "camera", "piper", "vosk", "visual_model", "vision", "mixed",
-    "desktop_repeat", "gate_repeat",
+    "desktop_repeat", "gate_repeat", "light_model", "adaptive_text", "queued_text",
 )
 MAX_PEAK = 4_000_000_000
 

@@ -446,6 +446,10 @@ def test_visual_stream_closes_response_and_preserves_image(monkeypatch, cancel):
 
     transport = OllamaTransport(opener=opener)
     monkeypatch.setattr(transport, "list_models", lambda: ["gemma3:4b"])
+    # The balanced production path now performs memory admission before POST.
+    # Supply a measured inventory separately; keep the stream assertions intact.
+    monkeypatch.setattr(transport, "model_size", lambda name: 1400 * 1024**2)
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
     service = LocalVision(Settings(), transport=transport)
     if cancel:
         with pytest.raises(VisionError, match="Análise cancelada"):
@@ -577,8 +581,12 @@ def test_native_generate_stream_normalizes_frames_and_checks_cancel():
 
 
 @pytest.mark.parametrize("callback", [None, lambda: False])
-def test_qwen35_vision_uses_local_chat_without_thinking(monkeypatch, callback):
+@pytest.mark.parametrize("total_gib", [4, 8])
+def test_qwen35_vision_uses_local_chat_without_thinking(monkeypatch, callback, total_gib):
     monkeypatch.setenv("NEXUS_RESOURCE_PROFILE", "eco")
+    budget = ResourceBudget.detect(requested="eco", total_bytes=total_gib*1024**3,
+                                   available_bytes=3000*1024**2, cores=2)
+    monkeypatch.setattr(ResourceBudget, "detect", lambda **kw: budget)
     monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
 
     class QwenTransport(Transport):
@@ -597,7 +605,8 @@ def test_qwen35_vision_uses_local_chat_without_thinking(monkeypatch, callback):
                             question="O que aparece?", is_cancelled=callback)["description"] == "Uma xícara."
     payload, timeout = transport.calls[0]
     assert payload["think"] is False
-    assert payload["options"]["num_ctx"] == 2048
+    assert payload["options"]["num_ctx"] == (1536 if total_gib == 4 else 2048)
+    assert payload["options"]["num_batch"] == (8 if total_gib == 4 else 64)
     assert payload["options"]["temperature"] == 0.0
     assert payload["options"]["num_thread"] <= 2
     assert payload["keep_alive"] == "0s"

@@ -14,6 +14,14 @@ from nexus.security import PermissionDecision
 from nexus.tools import ContractViolation, ToolExecutor, ToolRegistry, ToolResult
 
 
+CONVERSATION_SYSTEM = (
+    "Você é o NEXUS CORE. Responda à última pergunta em português brasileiro. "
+    "Seja preciso e direto; preserve termos técnicos. Não invente fatos, links "
+    "ou acesso a recursos. Use o histórico somente quando necessário. "
+    "Não execute ações. Se não souber, informe."
+)
+
+
 class ProposalError(ValueError):
     """A saída do modelo não representa uma única ação válida."""
 
@@ -425,13 +433,7 @@ class AgentPlanner:
             # local models. This branch can only be displayed, never executed.
             request = ModelRequest(
                 prompt=prompt,
-                system_prompt=(
-                    "Você é o NEXUS CORE. Responda à mensagem_atual em português brasileiro, "
-                    "com clareza e naturalidade. Use o histórico só como contexto. "
-                    "Nunca execute ações nem presuma autorização, acesso à tela, arquivos "
-                    "ou fatos atuais. Reconheça limites e peça detalhes quando necessário."
-                    + CONVERSATION_STYLE
-                ),
+                system_prompt=CONVERSATION_SYSTEM,
                 context_length=2048, think=False, max_output_tokens=192,
                 timeout_seconds=45, concise_if_compact=True,
             )

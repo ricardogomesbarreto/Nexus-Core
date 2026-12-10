@@ -1,4 +1,8 @@
 import math
+import json
+import re
+import logging
+from dataclasses import replace
 from time import monotonic, sleep
 from collections.abc import Mapping
 
@@ -48,6 +52,47 @@ def _validate_positive_number(
         )
 
 
+def _conversation_messages(request, context_limit):
+    """Use native roles for bounded, read-only desktop conversation."""
+    current = {"role": "user", "content": request.prompt}
+    if not request.concise_if_compact or request.json_mode or request.writing_context:
+        return [current]
+    try:
+        envelope = json.loads(request.prompt)
+    except (ValueError, TypeError):
+        return [current]
+    if (not isinstance(envelope, dict)
+            or not isinstance(envelope.get("mensagem_atual"), str)
+            or not envelope["mensagem_atual"].strip()):
+        return [current]
+    question = envelope["mensagem_atual"]
+    current = {"role": "user", "content": question}
+    standalone = re.match(r"^(?:o que (?:é|e) (?:um |uma |o |a )?|defina |qual (?:é|e) a diferença entre )", question.strip(), re.I)
+    reference = re.search(r"\b(?:isso|isto|esse|essa|esses|essas|anterior|mencionad[oa]|acima)\b", question, re.I)
+    if standalone and not reference:
+        return [current]
+    history = envelope.get("historico")
+    if not isinstance(history, list):
+        return [current]
+    # Conservative character budget for history, not exact token accounting.
+    remaining = max(0, min(1200, context_limit - 384 - len(question)))
+    messages = []
+    for turn in reversed(history[-2:]):
+        if not isinstance(turn, dict):
+            continue
+        user, assistant = turn.get("usuario"), turn.get("assistente")
+        if not isinstance(user, str) or not isinstance(assistant, str):
+            continue
+        if not user.strip() or not assistant.strip():
+            continue
+        if len(user) + len(assistant) > remaining:
+            break
+        remaining -= len(user) + len(assistant)
+        messages[0:0] = [{"role": "user", "content": user},
+                         {"role": "assistant", "content": assistant}]
+    return [*messages, current]
+
+
 class OllamaProvider:
     """
     Provider de modelos do Nexus Core para o runtime
@@ -79,6 +124,7 @@ class OllamaProvider:
         self.transport = transport
         self.timeout = timeout
         self._compact_expiry = 0.0
+        self.fallback_model = None
 
     @property
     def provider_id(self) -> str:
@@ -97,14 +143,14 @@ class OllamaProvider:
             raise ModelValidationError("Streaming não aceita propostas de ferramentas.")
         return self._generate(request, on_partial=on_partial, is_cancelled=is_cancelled)
 
-    def _compact_keep_alive(self, budget, *, streaming, is_cancelled):
+    def _compact_keep_alive(self, budget, *, streaming, is_cancelled, model=None):
         size_query = getattr(self.transport, "model_size", None)
         if not callable(size_query):
             if budget.text_memory_low():
                 raise ModelProviderResourceError("Memória livre insuficiente para iniciar o modelo local.")
             return "0s"
         try:
-            size = size_query(self.model)
+            size = size_query(model or self.model)
         except OllamaTransportError as exc:
             raise ModelProviderResourceError(
                 "Não foi possível verificar o tamanho do modelo local."
@@ -127,7 +173,7 @@ class OllamaProvider:
             if available is None or remaining <= 0:
                 raise ModelProviderResourceError(
                     "O modelo local não cabe com segurança na memória disponível "
-                    f"para o perfil Eco (disponível: {available if available is not None else 'desconhecida'} MiB; "
+                    f"para o perfil {budget.mode} (disponível: {available if available is not None else 'desconhecida'} MiB; "
                     f"mínimo estimado: {required} MiB). Libere RAM ou configure um modelo menor."
                 )
             sleep(min(0.1, remaining))
@@ -147,19 +193,12 @@ class OllamaProvider:
                 {
                     "role": "system",
                     "content": (request.system_prompt + "\nPergunta simples: responda em 1 a 2 frases, até 35 palavras, sem repetir a pergunta. Se pedirem detalhes, explique o necessário."
-                                if budget is not None and budget.mode == "eco"
+                                if budget is not None and (budget.mode == "eco" or budget.compact)
                                 and request.concise_if_compact and not request.json_mode
                                 and not request.writing_context
                                 else request.system_prompt),
                 }
             )
-
-        messages.append(
-            {
-                "role": "user",
-                "content": request.prompt,
-            }
-        )
 
         payload = {
             "model": self.model,
@@ -176,11 +215,37 @@ class OllamaProvider:
         if request.max_output_tokens is not None:
             payload["options"]["num_predict"] = request.max_output_tokens
         if budget is not None:
-            if budget.mode == "eco":
-                # Apply the same size admission on pressured larger desktops.
-                payload["keep_alive"] = self._compact_keep_alive(
-                    budget, streaming=on_partial is not None, is_cancelled=is_cancelled,
-                )
+            # Balanced mode must not bypass admission on a busy 8 GB machine.
+            # The default text fallback is local-only, never used for JSON
+            # tool proposals, and never retries a partially generated reply.
+            guarded = budget.mode == "eco" or budget.compact or callable(getattr(self.transport, "model_size", None))
+            if guarded:
+                try:
+                    lease = self._compact_keep_alive(
+                        budget, streaming=on_partial is not None, is_cancelled=is_cancelled,
+                    )
+                except ModelProviderResourceError as primary_error:
+                    logging.getLogger("nexus.models").info("Admissão do modelo principal: %s", primary_error)
+                    if (not self.fallback_model or self.fallback_model == self.model
+                            or request.json_mode or request.think):
+                        raise
+                    if is_cancelled and is_cancelled():
+                        raise ModelProviderError("Solicitação cancelada.") from primary_error
+                    try:
+                        lease = self._compact_keep_alive(
+                            budget, streaming=False, is_cancelled=is_cancelled,
+                            model=self.fallback_model,
+                        )
+                    except ModelProviderResourceError:
+                        raise primary_error
+                    payload["model"] = self.fallback_model
+                    # Keep the fallback bounded even when normal mode was chosen.
+                    budget = replace(budget, mode="eco", num_thread=min(budget.num_thread, 2),
+                                     text_context=min(budget.text_context, 768),
+                                     text_predict=min(budget.text_predict, 128))
+                    logging.getLogger("nexus.models").info(
+                        "Modelo de texto leve selecionado por memória: %s", self.fallback_model)
+                payload["keep_alive"] = lease
             else:
                 if budget.text_memory_low():
                     raise ModelProviderResourceError("Memória livre insuficiente para iniciar o modelo local.")
@@ -196,12 +261,19 @@ class OllamaProvider:
                     and request.concise_if_compact and not request.writing_context
                     and not request.json_mode):
                 payload["options"]["num_thread"] = 1
-            if request.writing_context and budget.mode == "eco":
+            if request.writing_context and (budget.mode == "eco" or budget.compact):
                 # Only short explicit writing requests. Retain the existing
                 # threads, batch, keepalive and memory admission policy.
                 payload["options"]["num_ctx"] = min(request.context_length, 1536)
                 payload["options"]["num_predict"] = min(request.max_output_tokens or 192, 192)
 
+        if (payload["model"] == "qwen2.5:1.5b" and request.concise_if_compact
+                and not request.json_mode and not request.writing_context):
+            # Conservative sampling for the compact instruct model.
+            # No change to tool proposals, writing or user data.
+            payload["options"]["repeat_penalty"] = 1.10
+            payload["options"]["temperature"] = min(request.temperature, 0.1)
+        messages.extend(_conversation_messages(request, payload["options"]["num_ctx"]))
         try:
             if on_partial is None:
                 raw_response = self.transport.chat(
@@ -239,7 +311,7 @@ class OllamaProvider:
             ) from exc
 
         finally:
-            if budget is not None and budget.mode == "eco" and payload.get("keep_alive") in ("0s", "4s"):
+            if budget is not None and payload.get("keep_alive") in ("0s", "4s"):
                 # The unload is asynchronous, including zero-second leases.
                 # Do not extend the window on admission failure (before try).
                 self._compact_expiry = monotonic() + 5

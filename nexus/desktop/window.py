@@ -2,6 +2,7 @@
 
 import sys
 import gc
+from collections import deque
 import io
 import os
 import re
@@ -13,7 +14,7 @@ from threading import Thread
 from time import monotonic
 
 from nexus.agent import AgentOutcome
-from nexus.agent.planner import _simple_app_request
+from nexus.agent.planner import _simple_app_request, _conversation_only
 from nexus.config.settings import settings
 from nexus.desktop.confirmation import DesktopConfirmation
 from nexus.desktop.permission_dialog import PermissionDialog
@@ -166,6 +167,8 @@ class DesktopWindow:
         self._vision_source = None
         self._privacy_last = None
         self._busy = False
+        # Tk-thread only: one active inference and at most eight pending texts.
+        self._pending_questions = deque(maxlen=8)
         self._operation_kind = None
         self._operation_started = 0.0
         self._last_progress_interval = 0
@@ -209,6 +212,8 @@ class DesktopWindow:
         resources.add_command(label="Mapas locais…", command=lambda: open_maps(root))
         resources.add_command(label="Ferramentas de dados…", command=lambda: open_data_tools(root))
         resources.add_command(label="Medir CPU local…", command=lambda: open_benchmark(root))
+        resources.add_separator()
+        resources.add_command(label="Limpar perguntas em fila", command=self._clear_pending_questions)
         menu.add_cascade(label="Recursos", menu=resources)
         root.configure(menu=menu)
         welcome_text, readiness_caption = desktop_startup_message(app)
@@ -1004,7 +1009,7 @@ class DesktopWindow:
         gc.collect()
 
     def _suggest(self):
-        if self._busy or self._closing:
+        if self._busy or self._pending_questions or self._closing:
             return
         self.input.delete("1.0", "end")
         self.input.insert(
@@ -1039,11 +1044,11 @@ class DesktopWindow:
         self._cancel_requested = False
         self._operation_kind = None
         self._vision_source = None
-        self.send_button.configure(state="normal")
-        self.suggest_button.configure(state="normal")
+        self._refresh_queue_button()
+        self.suggest_button.configure(state="disabled" if self._pending_questions else "normal")
         self.cancel_button.configure(state="disabled")
         for button in self._vision_buttons:
-            button.configure(state="normal")
+            button.configure(state="disabled" if self._pending_questions else "normal")
         self._refresh_activity_badge()
 
     def _say_response(self, text: str) -> bool:
@@ -1070,8 +1075,37 @@ class DesktopWindow:
         self._start_worker(self._speak, text, self.voice_choice.get(), generation)
         return True
 
+    def _refresh_queue_button(self):
+        count = len(self._pending_questions)
+        self.send_button.configure(
+            text=f"Enfileirar ({count}/8)" if self._busy or count else "Enviar",
+            state="disabled" if self._closing else "normal",
+        )
+
+    def _clear_pending_questions(self):
+        if self._closing:
+            return
+        count = len(self._pending_questions)
+        self._pending_questions.clear()
+        self._refresh_queue_button()
+        if not self._busy:
+            self.suggest_button.configure(state="normal")
+            for button in self._vision_buttons:
+                button.configure(state="normal")
+        if count:
+            self.status.configure(text=f"{count} pergunta(s) em espera cancelada(s).")
+
+    def _dispatch_pending_question(self):
+        # Never overlap an inference, permission dialog or speech playback.
+        # Preserve the independent composer draft and take the next FIFO item.
+        if (self._closing or self._busy or self._speaking
+                or self._permission_dialog is not None or not self._pending_questions):
+            return
+        message = self._pending_questions.popleft()
+        self._begin_chat(message, False, "texto", queued=True)
+
     def _send(self, event=None, *, advisory_only=False, channel="texto"):
-        if self._busy or self._closing:
+        if self._closing:
             return "break"
         message = self.input.get("1.0", "end-1c").strip()
         if not message:
@@ -1080,6 +1114,23 @@ class DesktopWindow:
             self.status.configure(text="Mensagem excede 4000 caracteres")
             return "break"
         command = self._voice_command(message) if not advisory_only else None
+        if self._busy or self._pending_questions:
+            # Queue only inert text requests. Actions, camera and live
+            # voice commands must be explicitly submitted when idle.
+            if (channel != "texto" or advisory_only or command is not None
+                    or not _conversation_only(message)
+                    or (self._live_camera is not None and self._camera_question(message))):
+                self.status.configure(text="Conclua a fila antes de solicitar ações ou usar a câmera.")
+                return "break"
+            if len(self._pending_questions) >= self._pending_questions.maxlen:
+                self.status.configure(text="Fila cheia (8); sua mensagem permanece no campo.")
+                return "break"
+            self._pending_questions.append(message)
+            self.input.delete("1.0", "end")
+            self._refresh_composer_count()
+            self._refresh_queue_button()
+            self.status.configure(text=f"Pergunta em espera · {len(self._pending_questions)}/8")
+            return "break"
         if command == "camera_photo":
             self.input.delete("1.0", "end")
             self._vision_camera_photo()
@@ -1110,6 +1161,10 @@ class DesktopWindow:
             return "break"
         self.input.delete("1.0", "end")
         self._refresh_composer_count()
+        self._begin_chat(message, advisory_only, channel)
+        return "break"
+
+    def _begin_chat(self, message, advisory_only, channel, *, queued=False):
         self._append("Você", message, "user")
         self.session.prepare_turn()
         self._stream_start = None
@@ -1128,7 +1183,7 @@ class DesktopWindow:
         self._chat_source = channel
         self._cancel_requested = False
         live_event("chat", "iniciado", source=channel)
-        self.send_button.configure(state="disabled")
+        self._refresh_queue_button()
         self.suggest_button.configure(state="disabled")
         self.cancel_button.configure(state="normal")
         for button in self._vision_buttons:
@@ -1138,12 +1193,14 @@ class DesktopWindow:
             self.recognizer.stop()
         if self._speaking:
             self._stop_speaking()
-        self.status.configure(text="Processando localmente…")
+        self.status.configure(text=f"Processando localmente… · Fila: {len(self._pending_questions)}/8")
         self._refresh_activity_badge()
-        self._start_worker(self._answer, message, advisory_only)
-        return "break"
+        if queued:
+            self._start_worker(self._answer, message, advisory_only, True)
+        else:
+            self._start_worker(self._answer, message, advisory_only)
 
-    def _answer(self, message: str, advisory_only: bool = False) -> None:
+    def _answer(self, message: str, advisory_only: bool = False, queued: bool = False) -> None:
         def partial(value: str) -> None:
             if self.session._cancelled.is_set() or self.session._closed.is_set():
                 return
@@ -1160,7 +1217,8 @@ class DesktopWindow:
                     pass
         try:
             reply = self.session.ask(message, advisory_only=advisory_only,
-                                     on_partial=partial)
+                                     on_partial=partial, read_only=True) if queued else self.session.ask(
+                                         message, advisory_only=advisory_only, on_partial=partial)
         except Exception:
             reply = ChatReply(
                 "Não foi possível processar a solicitação.",
@@ -1187,7 +1245,7 @@ class DesktopWindow:
             self._start_listening()
 
     def _start_listening(self) -> None:
-        if (not self._voice_active or self._busy or self._listening
+        if (not self._voice_active or self._busy or self._pending_questions or self._listening
                 or self._listen_pending_generations or self._speaking or self._closing):
             return
         self._listening = True
@@ -1960,7 +2018,7 @@ class DesktopWindow:
             if elapsed >= 10:
                 # A changing label needs only one update per displayed second.
                 if elapsed != getattr(self, "_last_progress_second", -1):
-                    self.status.configure(text=f"Ollama processando há {elapsed} s · Cancelar disponível")
+                    self.status.configure(text=f"Ollama processando há {elapsed} s · Fila: {len(self._pending_questions)}/8")
                     self._last_progress_second = elapsed
                 interval = elapsed // 10
                 if interval > self._last_progress_interval:
@@ -2272,6 +2330,7 @@ class DesktopWindow:
                 and not self._speaking and not self._workers_running()):
             self._finish_close()
             return
+        self._dispatch_pending_question()
         self._refresh_privacy_status()
         self.root.after(80, self._poll)
 
@@ -2283,6 +2342,7 @@ class DesktopWindow:
         live_event("interface", "desligado")
         self._save_desktop_preferences()
         self._closing = True
+        self._pending_questions.clear()
         self._refresh_activity_badge()
         self._audio_level_label.configure(text="Entrada: desligada")
         self.microphone_indicator.show_peak(0, listening=False)
