@@ -338,10 +338,10 @@ def test_installer_offers_light_text_without_implicit_download(tmp_path, monkeyp
     monkeypatch.setattr(install_linux.shutil, "which", lambda cmd: "/usr/bin/ollama")
     downloads = []
     def probe(*, model_name):
-        return {"installed": model_name != "qwen3:0.6b" or bool(downloads),
+        return {"installed": model_name != "qwen3.5:0.8b" or bool(downloads),
                 "status": "model_listed"}
     monkeypatch.setattr(preflight, "ollama_model_probe", probe)
     monkeypatch.setattr(install_linux, "confirm", lambda _: consent)
     monkeypatch.setattr(install_linux, "_run", lambda argv, **kw: downloads.append(argv))
     assert install_linux.prepare_local_models()
-    assert downloads == ([["/usr/bin/ollama", "pull", "qwen3:0.6b"]] if consent else [])
+    assert downloads == ([["/usr/bin/ollama", "pull", "qwen3.5:0.8b"]] if consent else [])

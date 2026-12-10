@@ -25,8 +25,9 @@ trap 'rm -f "$desktop_report" "$repeat_report" "$stage_report"; cat /sys/fs/cgro
 # Record every stage; a failure never becomes a success because a later test passed.
 # Stop further workloads after any OOM, but still report skipped stages as failures.
 run_stage() {
-  local name="$1" status=0
+  local name="$1" status=0 before_max after_max
   shift
+  before_max=$(awk '$1=="max" {print $2}' /sys/fs/cgroup/memory.events)
   if ! awk '$1=="oom" || $1=="oom_kill" { if ($2 != 0) bad=1; n++ } END { exit (bad || n!=2) }' /sys/fs/cgroup/memory.events; then
     status=125
   else
@@ -34,6 +35,10 @@ run_stage() {
   fi
   printf '%s\t%s\n' "$name" "$status" >> "$stage_report"
   printf 'stage=%s exit=%s\n' "$name" "$status"
+  after_max=$(awk '$1=="max" {print $2}' /sys/fs/cgroup/memory.events)
+  printf 'stage=%s memory_max_events_delta=%s current_bytes=%s peak_bytes=%s\n' \
+    "$name" "$((after_max-before_max))" "$(cat /sys/fs/cgroup/memory.current)" "$(cat /sys/fs/cgroup/memory.peak)"
+  awk '$1=="anon" || $1=="file" || $1=="shmem" || $1=="file_mapped" || $1=="kernel" {print "stage_memory:",$0}' /sys/fs/cgroup/memory.stat
 }
 run_stage desktop_initial bash -o pipefail -c 'timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py | tee "$1"' _ "$desktop_report"
 run_stage gate_initial python3 tests/acceptance/quality_gate.py "$desktop_report"
@@ -48,7 +53,8 @@ run_stage vision env NEXUS_EXPERIMENTAL_VISION=qwen3.5:0.8b timeout 12m python3 
 run_stage mixed timeout 6m python3 tests/acceptance/mixed_4gb.py
 run_stage desktop_repeat bash -o pipefail -c 'timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py | tee "$1"' _ "$repeat_report"
 run_stage gate_repeat python3 tests/acceptance/quality_gate.py "$repeat_report"
-run_stage light_model timeout 8m ollama pull qwen3:0.6b
+# Same installed compact candidate can handle text and visual tasks.
+run_stage light_model timeout 30s ollama show qwen3.5:0.8b
 run_stage adaptive_text timeout 5m python3 tests/acceptance/adaptive_text_rc44.py
 cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat
 python3 tests/acceptance/session_gate.py "$stage_report" /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak

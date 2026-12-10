@@ -497,3 +497,17 @@ def test_rc40_compact_interactive_threads_leave_scheduling_headroom(
         assert options["num_predict"] == 192
     else:
         assert options["num_predict"] == budget.text_predict
+
+
+@pytest.mark.parametrize("mode", ["eco", "balanced", "auto"])
+@pytest.mark.parametrize("total_mib", [3072, 3584, 4096, 5120])
+def test_low_ram_cannot_be_overridden_by_balanced(mode, total_mib):
+    budget = ResourceBudget.detect(requested=mode, total_bytes=total_mib * MIB,
+                                   available_bytes=2048 * MIB, cores=8)
+    assert budget.compact and budget.num_thread == 2
+    assert budget.text_options(4096, 512) == {
+        "num_ctx": 768, "num_thread": 2, "num_batch": 32, "num_predict": 128}
+    assert budget.vision_options()["num_batch"] == 16
+    assert budget.keep_alive == budget.text_keep_alive() == "0s"
+    if mode != "auto":
+        assert budget.mode == mode

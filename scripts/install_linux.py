@@ -323,7 +323,8 @@ def prepare_local_models() -> bool:
     if (settings.local_model_name == "qwen3:1.7b"
             and (choice == "1" or (choice == "auto" and
                  "NEXUS_LOCAL_MODEL_NAME" not in os.environ))):
-        light = "qwen3:0.6b"
+        from nexus.models.model_factory import LIGHT_TEXT_MODEL
+        light = LIGHT_TEXT_MODEL
         if ollama_model_probe(model_name=light).get("installed", False):
             print(f"Modelo de texto leve {light} já disponível.")
         elif confirm(f"Instalar alternativa de texto leve {light} para pressão de RAM?"):
@@ -339,7 +340,8 @@ def prepare_local_models() -> bool:
     # Text and vision models are distinct: qwen3:1.7b cannot inspect PNGs.
     # A multi-gigabyte model is never pulled without an explicit decision.
     from nexus.models.resource_budget import ResourceBudget
-    eco = ResourceBudget.detect().mode == "eco"
+    budget = ResourceBudget.detect()
+    eco = budget.mode == "eco" or budget.compact
     compact_vision = "moondream:latest" if eco else "gemma3:4b"
     vision_model = os.environ.get("NEXUS_VISION_MODEL", compact_vision).strip()
     from nexus.vision.local import LocalVision

@@ -37,10 +37,24 @@ def main():
     transport = OllamaTransport()
     live = ResourceBudget.available_now_mib
     primary = "qwen3:1.7b"
-    light = "qwen3:0.6b"
+    from nexus.models.model_factory import LIGHT_TEXT_MODEL
+    light = LIGHT_TEXT_MODEL
     required = lambda name: max(1024, (transport.model_size(name) + 1024**2 - 1) // 1024**2 + 512)
     ceiling = min(1726, required(primary) - 1)
     assert ceiling >= required(light), "Installed light model exceeds pressure scenario"
+    failures = []
+    def check(case, checker, response, profile, model):
+        try:
+            assert response.done and response.content.strip() and response.model == model
+            checker(response.content)
+            passed = True
+        except AssertionError:
+            passed = False
+            failures.append((profile, model, case))
+        print(json.dumps({"benchmark": "semantic_quality", "profile": profile,
+                          "model": model, "case": case, "passed": passed,
+                          "answer": response.content[:800]}, ensure_ascii=False), flush=True)
+
     for profile in ("eco", "balanced"):
         wait_unload()
         provider = OllamaProvider(model=primary, transport=transport)
@@ -62,7 +76,7 @@ def main():
             start = time.monotonic()
             result = provider.generate(request)
             assert result.done and result.content.strip() and result.model == light
-            check_definition(result.content)
+            check("issue_tag", check_definition, result, profile, light)
             print(json.dumps({"benchmark": "adaptive_real_text", "profile": profile,
                               "model": result.model, "admission_ceiling_mib": ceiling,
                               "elapsed_s": round(time.monotonic() - start, 3)}), flush=True)
@@ -80,23 +94,24 @@ def main():
             assert capped() is not None and capped() >= required(light)
             result = provider.generate(dns)
             assert result.done and result.model == light
-            check_dns(result.content)
+            check("dns", check_dns, result, profile, light)
             print(json.dumps({"benchmark": "adaptive_real_text", "profile": profile,
                               "model": result.model, "case": "dns"}), flush=True)
         wait_unload()
         start = time.monotonic()
         result = provider.generate(request)
         assert result.done and result.content.strip() and result.model == primary
-        check_definition(result.content)
+        check("issue_tag", check_definition, result, profile, primary)
         print(json.dumps({"benchmark": "adaptive_real_text", "profile": profile,
                           "model": result.model, "elapsed_s": round(time.monotonic() - start, 3)}), flush=True)
         wait_unload()
         result = provider.generate(dns)
         assert result.done and result.model == primary
-        check_dns(result.content)
+        check("dns", check_dns, result, profile, primary)
         print(json.dumps({"benchmark": "adaptive_real_text", "profile": profile,
                           "model": result.model, "case": "dns"}), flush=True)
         wait_unload()
+    assert not failures, failures
 
 
 if __name__ == "__main__":

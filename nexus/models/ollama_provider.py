@@ -173,7 +173,7 @@ class OllamaProvider:
             if available is None or remaining <= 0:
                 raise ModelProviderResourceError(
                     "O modelo local não cabe com segurança na memória disponível "
-                    f"para o perfil Eco (disponível: {available if available is not None else 'desconhecida'} MiB; "
+                    f"para o perfil {budget.mode} (disponível: {available if available is not None else 'desconhecida'} MiB; "
                     f"mínimo estimado: {required} MiB). Libere RAM ou configure um modelo menor."
                 )
             sleep(min(0.1, remaining))
@@ -193,7 +193,7 @@ class OllamaProvider:
                 {
                     "role": "system",
                     "content": (request.system_prompt + "\nPergunta simples: responda em 1 a 2 frases, até 35 palavras, sem repetir a pergunta. Se pedirem detalhes, explique o necessário."
-                                if budget is not None and budget.mode == "eco"
+                                if budget is not None and (budget.mode == "eco" or budget.compact)
                                 and request.concise_if_compact and not request.json_mode
                                 and not request.writing_context
                                 else request.system_prompt),
@@ -218,7 +218,7 @@ class OllamaProvider:
             # Balanced mode must not bypass admission on a busy 8 GB machine.
             # The default text fallback is local-only, never used for JSON
             # tool proposals, and never retries a partially generated reply.
-            guarded = budget.mode == "eco" or callable(getattr(self.transport, "model_size", None))
+            guarded = budget.mode == "eco" or budget.compact or callable(getattr(self.transport, "model_size", None))
             if guarded:
                 try:
                     lease = self._compact_keep_alive(
@@ -261,12 +261,16 @@ class OllamaProvider:
                     and request.concise_if_compact and not request.writing_context
                     and not request.json_mode):
                 payload["options"]["num_thread"] = 1
-            if request.writing_context and budget.mode == "eco":
+            if request.writing_context and (budget.mode == "eco" or budget.compact):
                 # Only short explicit writing requests. Retain the existing
                 # threads, batch, keepalive and memory admission policy.
                 payload["options"]["num_ctx"] = min(request.context_length, 1536)
                 payload["options"]["num_predict"] = min(request.max_output_tokens or 192, 192)
 
+        if payload["model"] == "qwen3.5:0.8b" and request.concise_if_compact and not request.json_mode and not request.writing_context:
+            # Candidate-specific sampling control; no extra inference, prompt
+            # injection or reduction of the existing admission reserve.
+            payload["options"]["repeat_penalty"] = 1.12
         messages.extend(_conversation_messages(request, payload["options"]["num_ctx"]))
         try:
             if on_partial is None:

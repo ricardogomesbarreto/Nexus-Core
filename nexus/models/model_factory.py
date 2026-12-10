@@ -4,6 +4,9 @@ from nexus.models.ollama_provider import OllamaProvider
 from nexus.models.ollama_transport import OllamaTransport
 from nexus.models.router import ModelRouter
 
+# RC46 candidate: already exercised in visual acceptance; text quality still gated.
+LIGHT_TEXT_MODEL = "qwen3.5:0.8b"
+
 
 def build_model_router(
     settings,
@@ -38,7 +41,7 @@ def build_model_router(
         if (settings.local_model_name == "qwen3:1.7b"
                 and (choice == "1" or (choice == "auto" and
                      "NEXUS_LOCAL_MODEL_NAME" not in os.environ))):
-            provider.fallback_model = "qwen3:0.6b"
+            provider.fallback_model = LIGHT_TEXT_MODEL
 
     return ModelRouter(
         providers=[provider],

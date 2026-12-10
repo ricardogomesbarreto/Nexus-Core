@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código candidato v0.9.21rc45; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc45-722F37">
+  <img alt="Código candidato v0.9.21rc46; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc46-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## v0.9.21-rc.46 — foco em 4 GB
+
+Candidata em homologação. RC45: 2106 testes de código aprovados, 14/15 etapas de 4 GB, zero OOM; falhou por semântica do Qwen3 0.6B. RC46 testa Qwen3.5 0.8B como alternativa de texto sob pressão (mesmo modelo visual já testado), mantém Qwen3 1.7B principal e permite seleção explícita dos modelos antigos. Aplica limites compactos em ambos perfis até 5 GiB utilizáveis, mede eventos de pressão por etapa e mantém o gate semântico. Não é versão estável. [Notas](docs/RELEASE_NOTES_v0.9.21rc46.md).
 
 ## v0.9.21-rc.45 — estabilidade conversacional e regressões
 

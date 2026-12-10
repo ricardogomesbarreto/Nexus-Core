@@ -33,8 +33,8 @@ class Transport:
     def model_size(self, name):
         if name == "qwen3:1.7b":
             return 1400 * MIB
-        if name == "qwen3:0.6b" and self.light:
-            return 523 * MIB
+        if name == "qwen3.5:0.8b" and self.light:
+            return 900 * MIB
         raise OllamaInvalidJSONError("modelo ausente")
     def chat(self, *, payload, timeout):
         self.calls.append(payload)
@@ -55,7 +55,7 @@ def test_busy_eight_gb_selects_light_then_recovers_normal(monkeypatch, profile):
     transport = Transport()
     router = build_model_router(Settings(), transport_factory=lambda **kw: transport)
     request = ModelRequest(prompt="O que é um issue?")
-    assert router.generate(request).model == "qwen3:0.6b"
+    assert router.generate(request).model == "qwen3.5:0.8b"
     assert transport.calls[-1]["keep_alive"] == "0s"
     assert transport.calls[-1]["options"]["num_ctx"] <= 768
     available[0] = 3000

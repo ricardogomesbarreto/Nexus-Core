@@ -103,8 +103,7 @@ class ResourceBudget:
     @property
     def compact(self) -> bool:
         """Use tighter limits on machines with about 4 GiB of usable RAM."""
-        return (self.mode == "eco" and self.total_ram_mib is not None
-                and self.total_ram_mib <= 5120)
+        return self.total_ram_mib is not None and self.total_ram_mib <= 5120
 
     @staticmethod
     def available_now_mib() -> int | None:
@@ -114,7 +113,7 @@ class ResourceBudget:
 
     def text_memory_low(self) -> bool:
         available = self.available_now_mib()
-        return self.mode == "eco" and available is not None and available < 1024
+        return (self.mode == "eco" or self.compact) and available is not None and available < 1024
 
     def text_keep_alive(self) -> str:
         """Briefly reuse a small text model only when RAM has ample headroom.
@@ -122,6 +121,8 @@ class ResourceBudget:
         Vision retains the strict zero-second eco policy. A previous startup
         reading is not enough to authorize keeping a model in memory.
         """
+        if self.compact:
+            return "0s"
         if self.mode != "eco":
             return self.keep_alive
         available = self.available_now_mib()
@@ -154,13 +155,15 @@ class ResourceBudget:
             or (available_bytes is not None and available_bytes <= 2 * _GIB)
         )
         mode = ("eco" if low_memory else "balanced") if setting == "auto" else setting
+        # A manual Balanced selection must not bypass the physical 4 GB
+        # ceiling. Keep the selected mode but enforce compact resource limits.
+        if total_bytes is not None and total_bytes <= 5 * _GIB:
+            return cls(
+                mode, total_bytes // (1024 * 1024),
+                available_bytes // (1024 * 1024) if available_bytes is not None else None,
+                min(count, 2), 768, 128, 768, 96, 512, "0s",
+            )
         if mode == "eco":
-            if total_bytes is not None and total_bytes <= 5 * _GIB:
-                return cls(
-                    mode, total_bytes // (1024 * 1024),
-                    available_bytes // (1024 * 1024) if available_bytes is not None else None,
-                    min(count, 2), 768, 128, 768, 96, 512, "0s",
-                )
             return cls(
                 mode, total_bytes // (1024 * 1024) if total_bytes else None,
                 available_bytes // (1024 * 1024) if available_bytes is not None else None,
