@@ -324,3 +324,24 @@ def test_incomplete_legacy_vosk_layout_is_rejected(tmp_path):
         local_models.install_portuguese_voice_model(
             target, opener=lambda *a, **kw: Source(stream.getvalue()))
     assert not target.exists()
+
+
+@pytest.mark.parametrize("consent", [True, False])
+def test_installer_offers_light_text_without_implicit_download(tmp_path, monkeypatch, consent):
+    import nexus.config.settings as config
+    import nexus.platforms.preflight as preflight
+    monkeypatch.delenv("NEXUS_LOCAL_MODEL_NAME", raising=False)
+    monkeypatch.delenv("NEXUS_TEXT_MODEL_FALLBACK", raising=False)
+    (tmp_path / "voice" / local_models.VOSK_NAME).mkdir(parents=True)
+    monkeypatch.setattr(config, "settings", replace(settings, data_dir=tmp_path,
+                                                     voice_model_path=None))
+    monkeypatch.setattr(install_linux.shutil, "which", lambda cmd: "/usr/bin/ollama")
+    downloads = []
+    def probe(*, model_name):
+        return {"installed": model_name != "qwen3:0.6b" or bool(downloads),
+                "status": "model_listed"}
+    monkeypatch.setattr(preflight, "ollama_model_probe", probe)
+    monkeypatch.setattr(install_linux, "confirm", lambda _: consent)
+    monkeypatch.setattr(install_linux, "_run", lambda argv, **kw: downloads.append(argv))
+    assert install_linux.prepare_local_models()
+    assert downloads == ([["/usr/bin/ollama", "pull", "qwen3:0.6b"]] if consent else [])

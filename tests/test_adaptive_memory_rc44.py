@@ -77,3 +77,35 @@ def test_never_bypass_memory_or_change_explicit_model(monkeypatch, case):
     with pytest.raises(ModelProviderResourceError):
         router.generate(ModelRequest(prompt="teste", json_mode=case == "tool"))
     assert not transport.calls
+
+
+def test_balanced_visual_refuses_large_model_and_uses_installed_small_candidate(monkeypatch):
+    from nexus.vision.local import LocalVision, VisionMemoryError
+    from PIL import Image
+    import io
+
+    budget = ResourceBudget.detect(requested="balanced", total_bytes=6694*MIB,
+                                   available_bytes=1726*MIB, cores=8)
+    monkeypatch.setattr(ResourceBudget, "detect", lambda **kw: budget)
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 1726))
+    monkeypatch.delenv("NEXUS_VISION_MODEL", raising=False)
+    class VisionTransport:
+        def __init__(self):
+            self.calls = []
+        def list_models(self):
+            return ["gemma3:4b", "qwen3.5:0.8b"]
+        def model_size(self, name):
+            return (2600 if name == "gemma3:4b" else 800)*MIB
+        def chat(self, *, payload, timeout):
+            self.calls.append(payload)
+            return {"done": True, "message": {"content": "Uma imagem."}}
+    transport = VisionTransport()
+    vision = LocalVision(Settings(), transport=transport)
+    raw = io.BytesIO()
+    Image.new("RGB", (64, 64), "red").save(raw, "PNG")
+    vision.describe(raw.getvalue())
+    assert transport.calls[-1]["model"] == "qwen3.5:0.8b"
+    assert transport.calls[-1]["keep_alive"] == "0s"
+    with pytest.raises(VisionMemoryError):
+        vision.describe(raw.getvalue(), model="gemma3:4b")
+    assert len(transport.calls) == 1

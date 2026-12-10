@@ -66,7 +66,9 @@ def test_four_gib_text_refuses_model_that_exceeds_live_headroom(monkeypatch):
     monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 1800))
     class SizedTransport(Transport):
         def model_size(self, name):
-            assert name == "qwen3:1.7b"
+            if name != "qwen3:1.7b":
+                from nexus.models.ollama_transport import OllamaInvalidJSONError
+                raise OllamaInvalidJSONError("alternativa não instalada")
             return 1400 * MIB
     transport = SizedTransport()
     router = build_model_router(Settings(), transport_factory=lambda **kw: transport)

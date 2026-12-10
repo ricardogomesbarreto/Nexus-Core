@@ -189,6 +189,7 @@ class OllamaProvider:
                         budget, streaming=on_partial is not None, is_cancelled=is_cancelled,
                     )
                 except ModelProviderResourceError as primary_error:
+                    logging.getLogger("nexus.models").info("Admissão do modelo principal: %s", primary_error)
                     if (not self.fallback_model or self.fallback_model == self.model
                             or request.json_mode or request.think):
                         raise

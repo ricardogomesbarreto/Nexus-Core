@@ -318,6 +318,24 @@ def prepare_local_models() -> bool:
     else:
         print(f"Modelo Ollama {settings.local_model_name} já disponível; download dispensado.")
 
+    # Offer the lightweight alternative once, not in the inference path.
+    choice = os.environ.get("NEXUS_TEXT_MODEL_FALLBACK", "auto")
+    if (settings.local_model_name == "qwen3:1.7b"
+            and (choice == "1" or (choice == "auto" and
+                 "NEXUS_LOCAL_MODEL_NAME" not in os.environ))):
+        light = "qwen3:0.6b"
+        if ollama_model_probe(model_name=light).get("installed", False):
+            print(f"Modelo de texto leve {light} já disponível.")
+        elif confirm(f"Instalar alternativa de texto leve {light} para pressão de RAM?"):
+            try:
+                _run([binary, "pull", light], timeout=3600, progress=True)
+                if not ollama_model_probe(model_name=light).get("installed", False):
+                    print("Modelo leve ainda não confirmado; confira ollama list.")
+            except (OSError, subprocess.SubprocessError):
+                print("Download leve não concluído; o modelo principal foi preservado.")
+        else:
+            print("Alternativa leve não instalada; o modelo principal foi preservado.")
+
     # Text and vision models are distinct: qwen3:1.7b cannot inspect PNGs.
     # A multi-gigabyte model is never pulled without an explicit decision.
     from nexus.models.resource_budget import ResourceBudget
