@@ -182,3 +182,18 @@ def test_no_database_or_application_imports_in_standalone_script():
     assert "import requests" not in text
     assert "subprocess.run" not in text
     assert "os.execv" not in text
+
+
+def test_offline_recovery_recognizes_canonical_rc_slots(tmp_path):
+    home, current, previous = make_install(tmp_path)
+    first = current.parent / "v0.9.21rc42"
+    second = previous.parent / "v0.9.21rc4"
+    current.rename(first)
+    previous.rename(second)
+    for slot, folder in (("current", first), ("previous", second)):
+        (home / slot).unlink()
+        (home / slot).symlink_to(folder)
+    assert recovery.recovery_status(home)["current"] == first.name
+    result = recovery.rollback(home, tty=True, input_fn=lambda _: "REVERTER")
+    assert result["current"] == second.name
+    assert result["previous"] == first.name
