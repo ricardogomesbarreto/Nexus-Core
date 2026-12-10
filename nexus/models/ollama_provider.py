@@ -1,4 +1,6 @@
 import math
+import json
+import re
 import logging
 from dataclasses import replace
 from time import monotonic, sleep
@@ -48,6 +50,47 @@ def _validate_positive_number(
             f"{field_name} deve ser um número finito "
             "maior que zero"
         )
+
+
+def _conversation_messages(request, context_limit):
+    """Use native roles for bounded, read-only desktop conversation."""
+    current = {"role": "user", "content": request.prompt}
+    if not request.concise_if_compact or request.json_mode or request.writing_context:
+        return [current]
+    try:
+        envelope = json.loads(request.prompt)
+    except (ValueError, TypeError):
+        return [current]
+    if (not isinstance(envelope, dict)
+            or not isinstance(envelope.get("mensagem_atual"), str)
+            or not envelope["mensagem_atual"].strip()):
+        return [current]
+    question = envelope["mensagem_atual"]
+    current = {"role": "user", "content": question}
+    standalone = re.match(r"^(?:o que (?:é|e) (?:um |uma |o |a )?|defina |qual (?:é|e) a diferença entre )", question.strip(), re.I)
+    reference = re.search(r"\b(?:isso|isto|esse|essa|esses|essas|anterior|mencionad[oa]|acima)\b", question, re.I)
+    if standalone and not reference:
+        return [current]
+    history = envelope.get("historico")
+    if not isinstance(history, list):
+        return [current]
+    # Conservative character budget for history, not exact token accounting.
+    remaining = max(0, min(1200, context_limit - 384 - len(question)))
+    messages = []
+    for turn in reversed(history[-2:]):
+        if not isinstance(turn, dict):
+            continue
+        user, assistant = turn.get("usuario"), turn.get("assistente")
+        if not isinstance(user, str) or not isinstance(assistant, str):
+            continue
+        if not user.strip() or not assistant.strip():
+            continue
+        if len(user) + len(assistant) > remaining:
+            break
+        remaining -= len(user) + len(assistant)
+        messages[0:0] = [{"role": "user", "content": user},
+                         {"role": "assistant", "content": assistant}]
+    return [*messages, current]
 
 
 class OllamaProvider:
@@ -157,13 +200,6 @@ class OllamaProvider:
                 }
             )
 
-        messages.append(
-            {
-                "role": "user",
-                "content": request.prompt,
-            }
-        )
-
         payload = {
             "model": self.model,
             "messages": messages,
@@ -231,6 +267,7 @@ class OllamaProvider:
                 payload["options"]["num_ctx"] = min(request.context_length, 1536)
                 payload["options"]["num_predict"] = min(request.max_output_tokens or 192, 192)
 
+        messages.extend(_conversation_messages(request, payload["options"]["num_ctx"]))
         try:
             if on_partial is None:
                 raw_response = self.transport.chat(

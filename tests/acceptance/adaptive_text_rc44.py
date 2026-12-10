@@ -6,11 +6,23 @@ import json
 import time
 from unittest.mock import patch
 
+from nexus.agent.planner import CONVERSATION_SYSTEM
 from nexus.models.contracts import ModelRequest
+from nexus.models.ollama_provider import _conversation_messages
+import unicodedata
+import re
 from nexus.models.ollama_provider import OllamaProvider
 from nexus.models.ollama_transport import OllamaTransport
 from nexus.models.resource_budget import ResourceBudget
 from paired_text_4gb import wait_unload
+
+
+def check_definition(answer):
+    text = unicodedata.normalize("NFKD", answer.casefold()).encode("ascii", "ignore").decode()
+    assert re.search(r"\bissues?\b", text) and re.search(r"\btags?\b", text), answer
+    assert re.search(r"problema|tarefa|erro|melhoria|solicita|bug", text), answer
+    assert re.search(r"commit|versao|marcador|referencia|ponto", text), answer
+    assert "your-repo-name" not in text and "http" not in text, answer
 
 
 def main():
@@ -26,9 +38,14 @@ def main():
         provider = OllamaProvider(model=primary, transport=transport)
         provider.resource_budget = ResourceBudget.detect(requested=profile)
         provider.fallback_model = light
-        request = ModelRequest(prompt="O que é um issue no GitHub? Responda em português em uma frase.",
-                               context_length=768, max_output_tokens=64, timeout_seconds=60,
-                               concise_if_compact=True)
+        request = ModelRequest(
+            prompt=json.dumps({"historico": [{"usuario": "O que é um issue no GitHub?",
+                       "assistente": "O AUE é um problema. Consulte https://github.com/your-repo-name."}],
+                       "mensagem_atual": "O que é um issue ou uma tag no GitHub? Explique os dois."},
+                       ensure_ascii=False),
+            system_prompt=CONVERSATION_SYSTEM, context_length=768, max_output_tokens=128,
+            timeout_seconds=60, concise_if_compact=True)
+        assert len(_conversation_messages(request, 768)) == 1
         def capped():
             actual = live()
             return min(actual, ceiling) if actual is not None else None
@@ -37,6 +54,7 @@ def main():
             start = time.monotonic()
             result = provider.generate(request)
             assert result.done and result.content.strip() and result.model == light
+            check_definition(result.content)
             print(json.dumps({"benchmark": "adaptive_real_text", "profile": profile,
                               "model": result.model, "admission_ceiling_mib": ceiling,
                               "elapsed_s": round(time.monotonic() - start, 3)}), flush=True)
@@ -44,6 +62,7 @@ def main():
         start = time.monotonic()
         result = provider.generate(request)
         assert result.done and result.content.strip() and result.model == primary
+        check_definition(result.content)
         print(json.dumps({"benchmark": "adaptive_real_text", "profile": profile,
                           "model": result.model, "elapsed_s": round(time.monotonic() - start, 3)}), flush=True)
         wait_unload()

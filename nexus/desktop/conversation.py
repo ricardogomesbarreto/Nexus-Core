@@ -1,6 +1,8 @@
 """Conversa efêmera: um pedido e no máximo uma ação por turno."""
 
 import json
+import re
+from difflib import SequenceMatcher
 from inspect import signature
 from dataclasses import dataclass
 from threading import Event, Lock
@@ -9,6 +11,18 @@ from nexus.agent import AgentOutcome
 from nexus.desktop.local_replies import local_conversation_answer
 from nexus.desktop.chat_archive import ChatArchive, ChatArchiveError
 from nexus.desktop.tool_labels import action_label
+
+
+def _normalized(text):
+    return " ".join(re.findall(r"\w+", text.casefold()))
+
+
+def _same_reply(left, right):
+    a, b = _normalized(left), _normalized(right)
+    return bool(a and b and (a == b or (
+        min(len(a), len(b)) >= 40
+        and SequenceMatcher(None, a, b).ratio() >= 0.92
+    )))
 
 
 @dataclass(frozen=True)
@@ -118,12 +132,11 @@ class ChatSession:
                 )
             reply = self._describe(outcome)
             if (not advisory_only and not self._previous_was_advisory
-                    and outcome.success and outcome.content
-                    and self.history and 30 <= len(reply) < self.MAX_CONTEXT_ITEM
-                    and " " in reply[:100]):
+                    and outcome.success and outcome.content and outcome.tool_result is None
+                    and local_reply is None and self.history and len(reply) >= 12):
                 old_question, old_reply = self.history[-1]
-                if (message.casefold() != old_question.casefold()
-                        and reply.strip().casefold() == old_reply.strip().casefold()):
+                if (_normalized(message) != _normalized(old_question)
+                        and _same_reply(reply, old_reply)):
                     retry = self.agent.run(
                         json.dumps({"historico": [], "mensagem_atual": message},
                                    ensure_ascii=False),
@@ -134,9 +147,8 @@ class ChatSession:
                             "Solicitação cancelada.",
                             AgentOutcome(False, error_code="CANCELLED"),
                         )
-                    if retry.success and retry.content and (
-                            retry.content.strip().casefold()
-                            != old_reply.strip().casefold()):
+                    if (retry.success and retry.content and retry.tool_result is None
+                            and not _same_reply(retry.content, old_reply)):
                         outcome = retry
                         reply = self._describe(outcome)
                     else:
