@@ -17,6 +17,28 @@
 
 # Nexus Core
 
+## Estado revisado — 10/12/2026
+
+| Referência | Estado confirmado no GitHub |
+|---|---|
+| Pacote da `main` | **`0.9.21rc42`**, conforme [pyproject.toml](pyproject.toml), SHA [`ab6bdb5`](https://github.com/ricardogomesbarreto/Nexus-Core/commit/ab6bdb509560f3e76975307e456b1ce35b705af7) |
+| Pré-release mais recente | [`v0.9.21-rc.42`](https://github.com/ricardogomesbarreto/Nexus-Core/releases/tag/v0.9.21-rc.42), SHA `de1bb64`, publicada em 06/12 |
+| Última release estável publicada | [`v0.7.2`](https://github.com/ricardogomesbarreto/Nexus-Core/releases/tag/v0.7.2); RC42 continua candidata |
+| Catálogo consultado | 48 tags e 36 releases publicadas; nem toda tag possui uma release |
+| Plataforma e banco | Desktop Linux, Python 3.12+, PostgreSQL local; Ollama e voz conforme modelos/componentes instalados |
+| Homologação física | Continua acompanhada na [issue #128](https://github.com/ricardogomesbarreto/Nexus-Core/issues/128) |
+
+**A tag RC42 e a main têm a mesma versão de pacote, mas SHAs diferentes.** A [CI da tag, SHA de1bb64](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/47660940216), concluiu com sucesso em 06/12, incluindo o ensaio integrado de 4 GB e recuperação. A [CI posterior da main, SHA ab6bdb5](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/47922766183), em 07/12, executou 15 etapas no job Linux e terminou em falha em **Desktop real sob limite compartilhado de 4 GB**. Não usar a aprovação anterior da tag como aprovação do HEAD atual.
+
+A falha posterior exige investigação e repetição do gate; não comprova, isoladamente, qual foi a causa de memória ou latência. Os resultados controlados da RC42 não certificam estabilidade em todo notebook de 4 GB, voz contínua, câmera ou Wayland físico. A revisão do README não substitui esses testes.
+
+Serviços devem funcionar sob demanda: no checkout correto, use `bash scripts/nexus_core_session.sh start` antes da sessão e `bash scripts/nexus_core_session.sh stop` depois de fechar a janela. Não habilitar início no boot; preservar instâncias de outros aplicativos. O CORE permanece local e PostgreSQL; a migração MySQL dos produtos web não se aplica a ele.
+
+## Notas da RC42 e histórico de implementação
+
+As notas abaixo preservam resultados dos commits e versões mencionados. “CI aprovada” no registro da RC42 publicada refere-se ao SHA de1bb64, não à main posterior; consulte o quadro acima para o estado atual.
+
+
 ## v0.9.21-rc.42 — recuperação de dados PostgreSQL e fechamento
 
 **Candidata de homologação, não estável — [branch RC42](https://github.com/ricardogomesbarreto/Nexus-Core/tree/release/0.9.21rc42).** RC41: 2070 testes, 13/13 etapas, UI 42/39 ms, medianas totais 7,437/7,645 s, Qwen 5/5, zero OOM, instalação/rollback/upgrade aprovados; [prerelease RC41](https://github.com/ricardogomesbarreto/Nexus-Core/releases/tag/v0.9.21-rc.41) publicada. RC42 preserva runtime e acrescenta ensaio real de backup/restore PostgreSQL 16 em bancos descartáveis, comparação de linhas, sequências, índices, rollback transacional e reabertura pelos serviços de memória, notas, conhecimento e eventos. Smoke de distribuição RC41↔RC42. A [CI pós-merge da RC42](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/47660940216) aprovou as 13 etapas em 4 GB, com pico de 3.999.997.952 bytes e zero OOM. Também passaram instalação, atualização, rollback e restauração PostgreSQL. A [pré-release RC42](https://github.com/ricardogomesbarreto/Nexus-Core/releases/tag/v0.9.21-rc.42) está disponível para teste. O aceite físico em Ubuntu/Wayland continua na [issue #128](https://github.com/ricardogomesbarreto/Nexus-Core/issues/128). [Notas](docs/RELEASE_NOTES_v0.9.21rc42.md).
