@@ -19,7 +19,9 @@
 
 ## v0.9.21-rc.48 — fila de conversação em 4 GB
 
-Candidata em validação. Aceita até oito perguntas textuais pendentes e uma inferência ativa, preserva ordem FIFO, rascunho e contexto; não executa ações pela fila. Cancelar interrompe o turno atual, Recursos → Limpar perguntas em fila descarta as pendentes, fechar limpa a fila. A voz permanece serializada. Gate real inclui envio em rajada, resposta por turno, pressão e encerramento. Não equivale a oito inferências paralelas. [Notas](docs/RELEASE_NOTES_v0.9.21rc48.md).
+Candidata aprovada na CI do PR, com aceite físico e revisão semântica pendentes. Aceita até oito perguntas textuais pendentes e uma inferência ativa, preserva ordem FIFO, rascunho e contexto; não executa ações pela fila. Cancelar interrompe o turno atual, Recursos → Limpar perguntas em fila descarta as pendentes, fechar limpa a fila. A voz permanece serializada. Gate real inclui envio em rajada, resposta por turno, pressão e encerramento. Não equivale a oito inferências paralelas. [Notas](docs/RELEASE_NOTES_v0.9.21rc48.md).
+
+**Evidência RC48:** [CI 48655231754](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/48655231754): 2.127 testes, 16/16 etapas, 0 OOM, duas rajadas de seis perguntas concluídas. Pico compartilhado 3.999.997.952 bytes, com pressão visual; avaliação semântica do modelo leve ainda tem imprecisões. [Roteiro físico](docs/UBUNTU_PHYSICAL_ACCEPTANCE_v0.9.21rc48.md) · [#128](https://github.com/ricardogomesbarreto/Nexus-Core/issues/128) · [#176](https://github.com/ricardogomesbarreto/Nexus-Core/issues/176).
 
 ## v0.9.21-rc.47 — orçamento visual e alternativa textual
 
@@ -31,7 +33,7 @@ Candidata em homologação. RC45: 2106 testes de código aprovados, 14/15 etapas
 
 ## v0.9.21-rc.45 — estabilidade conversacional e regressões
 
-Candidata baseada na RC44, ainda não publicada. A [CI da RC44](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/48468443278) registrou 2097 testes aprovados e três falhas relacionadas ao filtro de repetição. RC45 preserva respostas breves legítimas, saídas opacas e pedidos explícitos de repetição; mantém nova tentativa limitada e sem ações para prosa repetida. Amplia a validação real para perguntas independentes em ambos os modelos/perfis. [Notas](docs/RELEASE_NOTES_v0.9.21rc45.md). Main e release oficial permanecem RC42 até aprovação.
+Candidata baseada na RC44, ainda não publicada. A [CI da RC44](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/48468443278) registrou 2097 testes aprovados e três falhas relacionadas ao filtro de repetição. RC45 preserva respostas breves legítimas, saídas opacas e pedidos explícitos de repetição; mantém nova tentativa limitada e sem ações para prosa repetida. Amplia a validação real para perguntas independentes em ambos os modelos/perfis. [Notas](docs/RELEASE_NOTES_v0.9.21rc45.md). Registro histórico da RC45; consulte o estado atual abaixo.
 
 ## v0.9.21-rc.44 — candidata corretiva de memória e instalação
 
@@ -41,18 +43,17 @@ Corrige leitura de cgroup ilimitado, mantém reserva de 512 MiB, valida admissã
 
 | Referência | Estado confirmado no GitHub |
 |---|---|
-| Pacote da `main` | **`0.9.21rc42`**, conforme [pyproject.toml](pyproject.toml), SHA [`ab6bdb5`](https://github.com/ricardogomesbarreto/Nexus-Core/commit/ab6bdb509560f3e76975307e456b1ce35b705af7) |
-| Pré-release mais recente | [`v0.9.21-rc.42`](https://github.com/ricardogomesbarreto/Nexus-Core/releases/tag/v0.9.21-rc.42), SHA `de1bb64`, publicada em 06/12 |
-| Última release estável publicada | [`v0.7.2`](https://github.com/ricardogomesbarreto/Nexus-Core/releases/tag/v0.7.2); RC42 continua candidata |
-| Catálogo consultado | 48 tags e 36 releases publicadas; nem toda tag possui uma release |
+| Pacote da `main` | **`0.9.21rc48`**, conforme [pyproject.toml](pyproject.toml), merge [#175](https://github.com/ricardogomesbarreto/Nexus-Core/pull/175); CI pós-merge obrigatória |
+| Distribuição | [Releases publicadas](https://github.com/ricardogomesbarreto/Nexus-Core/releases); RC48 preparada para publicação automática após CI de push no SHA exato da main |
+| Última release estável publicada | [`v0.7.2`](https://github.com/ricardogomesbarreto/Nexus-Core/releases/tag/v0.7.2); 0.9.21 ainda candidata |
 | Plataforma e banco | Desktop Linux, Python 3.12+, PostgreSQL local; Ollama e voz conforme modelos/componentes instalados |
 | Homologação física | Continua acompanhada na [issue #128](https://github.com/ricardogomesbarreto/Nexus-Core/issues/128) |
 
-**A tag RC42 e a main têm a mesma versão de pacote, mas SHAs diferentes.** A [CI da tag, SHA de1bb64](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/47660940216), concluiu com sucesso em 06/12, incluindo o ensaio integrado de 4 GB e recuperação. A [CI posterior da main, SHA ab6bdb5](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/47922766183), em 07/12, executou 15 etapas no job Linux e terminou em falha em **Desktop real sob limite compartilhado de 4 GB**. Não usar a aprovação anterior da tag como aprovação do HEAD atual.
+**Histórico da RC42:** tag e main de dezembro tinham a mesma versão de pacote, mas SHAs diferentes. A [CI da tag, SHA de1bb64](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/47660940216), concluiu com sucesso em 06/12, incluindo o ensaio integrado de 4 GB e recuperação. A [CI posterior da main, SHA ab6bdb5](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/47922766183), em 07/12, executou 15 etapas no job Linux e terminou em falha em **Desktop real sob limite compartilhado de 4 GB**. Não usar a aprovação anterior da tag como aprovação do HEAD atual.
 
-A falha posterior exige investigação e repetição do gate; não comprova, isoladamente, qual foi a causa de memória ou latência. Os resultados controlados da RC42 não certificam estabilidade em todo notebook de 4 GB, voz contínua, câmera ou Wayland físico. A revisão do README não substitui esses testes.
+A falha posterior foi investigada nas RC44–48; a CI do PR RC48 aprovou o gate ampliado, sem substituir a CI pós-merge. Os resultados controlados da RC42 não certificam estabilidade em todo notebook de 4 GB, voz contínua, câmera ou Wayland físico. A revisão do README não substitui esses testes.
 
-Serviços devem funcionar sob demanda: no checkout correto, use `bash scripts/nexus_core_session.sh start` antes da sessão e `bash scripts/nexus_core_session.sh stop` depois de fechar a janela. Não habilitar início no boot; preservar instâncias de outros aplicativos. O CORE permanece local e PostgreSQL; a migração MySQL dos produtos web não se aplica a ele.
+Serviços devem funcionar sob demanda: no checkout correto, use `bash scripts/nexus_core_session.sh desktop`; o encerramento normal libera automaticamente serviços próprios. `stop` é recuperação excepcional. Não habilitar início no boot; preservar instâncias de outros aplicativos. O CORE permanece local e PostgreSQL; a migração MySQL dos produtos web não se aplica a ele.
 
 ## Notas da RC42 e histórico de implementação
 
