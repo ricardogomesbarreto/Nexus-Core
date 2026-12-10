@@ -18,7 +18,7 @@ def records():
 
 def test_every_stage_and_full_peak_are_required():
     result = gate.evaluate(records(), EVENTS, PEAK)
-    assert result["passed"] and len(result["stage_exit_codes"]) == 15
+    assert result["passed"] and len(result["stage_exit_codes"]) == 16
 
 
 @pytest.mark.parametrize("stage", gate.STAGES)

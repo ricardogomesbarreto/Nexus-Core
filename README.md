@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código candidato v0.9.21rc47; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc47-722F37">
+  <img alt="Código candidato v0.9.21rc48; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc48-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## v0.9.21-rc.48 — fila de conversação em 4 GB
+
+Candidata em validação. Aceita até oito perguntas textuais pendentes e uma inferência ativa, preserva ordem FIFO, rascunho e contexto; não executa ações pela fila. Cancelar interrompe o turno atual, Recursos → Limpar perguntas em fila descarta as pendentes, fechar limpa a fila. A voz permanece serializada. Gate real inclui envio em rajada, resposta por turno, pressão e encerramento. Não equivale a oito inferências paralelas. [Notas](docs/RELEASE_NOTES_v0.9.21rc48.md).
 
 ## v0.9.21-rc.47 — orçamento visual e alternativa textual
 

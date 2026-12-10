@@ -91,7 +91,7 @@ class ChatSession:
         self._cancelled.clear()
 
     def ask(self, message: str, *, advisory_only: bool = False,
-            on_partial=None) -> ChatReply:
+            on_partial=None, read_only: bool = False) -> ChatReply:
         if not isinstance(message, str) or not message.strip():
             raise ValueError("Escreva uma mensagem antes de enviar.")
         if len(message) > self.MAX_MESSAGE:
@@ -129,8 +129,14 @@ class ChatSession:
                     **progress,
                 )
             else:
-                outcome = self.agent.run(prompt, is_cancelled=cancelled,
-                                         **progress)
+                # Queued questions cannot acquire authority from a later
+                # context or a hallucinated tool proposal.
+                if read_only:
+                    outcome = self.agent.run(prompt, is_cancelled=cancelled,
+                                             allow_tools=False, **progress)
+                else:
+                    outcome = self.agent.run(prompt, is_cancelled=cancelled,
+                                             **progress)
             if cancelled():
                 return ChatReply(
                     "Solicitação cancelada.",

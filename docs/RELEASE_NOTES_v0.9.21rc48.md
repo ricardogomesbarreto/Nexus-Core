@@ -1,0 +1,3 @@
+# NEXUS CORE 0.9.21-rc.48
+
+Candidata de fila de conversação. Uma operação de inferência ativa e até oito perguntas textuais inertes em espera, FIFO, sem threads por item, sem persistir fila, sem autorizações implícitas; rejeita ações, comandos de voz e câmera durante a fila, preservando o campo. Cancelar atua no turno atual, menu Recursos limpa pendentes, fechar descarta pendentes. A leitura em voz termina antes de iniciar o próximo turno e o microfone não grava durante a fila. Testes unitários e gate integrado de 4 GB com envio em rajada, ordem, latência e limpeza. Não certifica inferências paralelas nem hardware físico; RC47 e RC48 ainda dependem de CI e aceite físico. Nenhum modelo ou dado é removido.
