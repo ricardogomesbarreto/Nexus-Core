@@ -172,7 +172,7 @@ def test_shell_desktop_stops_only_started_services_even_if_launcher_fails(tmp_pa
         "systemctl": (
             'case " $* " in\n'
             '  *" cat "*) exit 0;;\n'
-            '  *" is-active "*) test -f "$FAKE_RUN/ollama.active";;\n'
+            '  *" is-active "*) test -f "$FAKE_RUN/ollama.active" || exit 3;;\n'
             '  *" show "*) printf "%032d\\n" 1;;\n'
             '  *" start "*) touch "$FAKE_RUN/ollama.active";;\n'
             '  *" stop "*) rm "$FAKE_RUN/ollama.active"; printf "stopped\\n" >> "$FAKE_RUN/stops";;\n'
@@ -191,3 +191,24 @@ def test_shell_desktop_stops_only_started_services_even_if_launcher_fails(tmp_pa
     assert result.returncode == launcher_exit, result.stderr
     assert (tmp_path / "stops").read_text().splitlines() == ["stopped"]
     assert not (tmp_path / "ollama.active").exists()
+
+
+@pytest.mark.parametrize("active_code,identity", [(1, ""), (4, ""), (0, "")])
+def test_unknown_service_state_retains_record_without_stopping(tmp_path, monkeypatch, active_code, identity):
+    runtime = _runtime(tmp_path, monkeypatch)
+    state = runtime / "nexus-core" / "started-services"
+    state.parent.mkdir(mode=0o700)
+    line = "system\tollama.service\t" + "a" * 32 + "\n"
+    state.write_text(line)
+    state.chmod(0o600)
+
+    def run(args, **kwargs):
+        if "is-active" in args:
+            return subprocess.CompletedProcess(args, active_code, "")
+        if "show" in args:
+            return subprocess.CompletedProcess(args, 0, identity)
+        pytest.fail("uncertain service must not be stopped")
+
+    monkeypatch.setattr(services.subprocess, "run", run)
+    assert services.stop_owned_services() is False
+    assert state.read_text() == line
