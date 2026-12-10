@@ -162,3 +162,23 @@ def test_online_version_discovery_not_triggered_during_import(monkeypatch):
     monkeypatch.setattr(releases, "urlopen", lambda *a, **kw:
                         pytest.fail("module imports must be passive"))
     assert releases.REPOSITORY == "ricardogomesbarreto/Nexus-Core"
+
+
+def test_installed_rc_can_discover_stable_without_allowing_rc_download():
+    payload = json.dumps(sample_release())
+    assert parse_release(payload, "0.8.2rc42").version == VERSION
+    assert parse_release(payload, "0.8.3rc1") is None
+    with pytest.raises(UpdateError):
+        version_tuple("0.8.2rc42")
+    with pytest.raises(UpdateError):
+        parse_release(payload, "0.8.2rc../outside")
+
+
+def test_installed_dev_can_discover_stable_without_allowing_dev_download():
+    payload = json.dumps(sample_release())
+    assert parse_release(payload, "0.8.2.dev1").version == VERSION
+    assert parse_release(payload, "0.8.3.dev1") is None
+    with pytest.raises(UpdateError):
+        version_tuple("0.8.2.dev1")
+    with pytest.raises(UpdateError):
+        parse_release(payload, "0.8.2.dev../outside")
