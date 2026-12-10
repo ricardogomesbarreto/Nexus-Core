@@ -39,8 +39,12 @@ def main():
     primary = "qwen3:1.7b"
     from nexus.models.model_factory import LIGHT_TEXT_MODEL
     light = LIGHT_TEXT_MODEL
-    required = lambda name: max(1024, (transport.model_size(name) + 1024**2 - 1) // 1024**2 + 512)
+    sizes = {name: transport.model_size(name) for name in (primary, light)}
+    required = lambda name: max(1024, (sizes[name] + 1024**2 - 1) // 1024**2 + 512)
     ceiling = min(1726, required(primary) - 1)
+    print(json.dumps({"benchmark": "model_admission", "size_bytes": sizes,
+                      "required_mib": {name: required(name) for name in sizes},
+                      "ceiling_mib": ceiling}), flush=True)
     assert ceiling >= required(light), "Installed light model exceeds pressure scenario"
     failures = []
     def check(case, checker, response, profile, model):

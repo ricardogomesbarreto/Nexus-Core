@@ -669,7 +669,12 @@ class LocalVision:
                 # than multi-instruction prompts. Preserve custom questions.
                 prompt = "Describe this image in Portuguese."
         if model_name.startswith("qwen3.5:"):
-            options["num_ctx"] = 2048
+            # The 4 GB trial reached its memory ceiling during visual and
+            # mixed workloads. Reduce KV context and batch only on compact
+            # hardware; keep image detail and the memory admission reserve.
+            options["num_ctx"] = 1536 if self.resource_budget.compact else 2048
+            if self.resource_budget.compact:
+                options["num_batch"] = min(options["num_batch"], 8)
             options["temperature"] = 0.0
         payload = {
             "model": model_name,

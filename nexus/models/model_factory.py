@@ -4,8 +4,9 @@ from nexus.models.ollama_provider import OllamaProvider
 from nexus.models.ollama_transport import OllamaTransport
 from nexus.models.router import ModelRouter
 
-# RC46 candidate: already exercised in visual acceptance; text quality still gated.
-LIGHT_TEXT_MODEL = "qwen3.5:0.8b"
+# Text-only alternative, smaller than the multimodal checkpoint.
+# RC47 quality and memory acceptance are required before promotion.
+LIGHT_TEXT_MODEL = "qwen2.5:1.5b"
 
 
 def build_model_router(

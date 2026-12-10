@@ -267,10 +267,12 @@ class OllamaProvider:
                 payload["options"]["num_ctx"] = min(request.context_length, 1536)
                 payload["options"]["num_predict"] = min(request.max_output_tokens or 192, 192)
 
-        if payload["model"] == "qwen3.5:0.8b" and request.concise_if_compact and not request.json_mode and not request.writing_context:
-            # Candidate-specific sampling control; no extra inference, prompt
-            # injection or reduction of the existing admission reserve.
-            payload["options"]["repeat_penalty"] = 1.12
+        if (payload["model"] == "qwen2.5:1.5b" and request.concise_if_compact
+                and not request.json_mode and not request.writing_context):
+            # Conservative sampling for the compact instruct model.
+            # No change to tool proposals, writing or user data.
+            payload["options"]["repeat_penalty"] = 1.10
+            payload["options"]["temperature"] = min(request.temperature, 0.1)
         messages.extend(_conversation_messages(request, payload["options"]["num_ctx"]))
         try:
             if on_partial is None:
