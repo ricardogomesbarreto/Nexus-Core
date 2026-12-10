@@ -71,7 +71,7 @@ def test_stop_preserves_preexisting_services_and_only_stops_own_instances(tmp_pa
             'for argument in "$@"; do [[ "$argument" == *.service ]] && unit="$argument"; done\n'
             'case " $* " in\n'
             '  *" cat "*) exit 0;;\n'
-            '  *" is-active "*) test -f "$NEXUS_FAKE_ACTIVE/$unit.active";;\n'
+            '  *" is-active "*) test -f "$NEXUS_FAKE_ACTIVE/$unit.active" || exit 3;;\n'
             '  *" show "*) cat "$NEXUS_FAKE_ACTIVE/$unit.id" 2>/dev/null || true;;\n'
             '  *" start "*) touch "$NEXUS_FAKE_ACTIVE/$unit.active"; '
             'printf "%032d\\n" 1 > "$NEXUS_FAKE_ACTIVE/$unit.id";;\n'
@@ -125,3 +125,25 @@ def test_stop_preserves_preexisting_services_and_only_stops_own_instances(tmp_pa
     assert denied.returncode != 0
     assert "XDG_RUNTIME_DIR privado indisponível" in denied.stderr
     assert not (active / "ollama.service.active").exists()
+
+
+def test_stop_reports_pending_when_service_identity_is_unavailable(tmp_path):
+    binary = tmp_path / "bin"
+    binary.mkdir()
+    runtime = tmp_path / "runtime"
+    runtime.mkdir(mode=0o700)
+    state = runtime / "nexus-core" / "started-services"
+    state.parent.mkdir(mode=0o700)
+    line = "system\tollama.service\t" + "a" * 32 + "\n"
+    state.write_text(line)
+    state.chmod(0o600)
+    systemctl = binary / "systemctl"
+    systemctl.write_text('#!/bin/sh\ncase " $* " in *" is-active "*) exit 0;; *" show "*) exit 1;; *) exit 99;; esac\n')
+    systemctl.chmod(0o700)
+    env = dict(os.environ, PATH=f"{binary}:{os.environ['PATH']}", XDG_RUNTIME_DIR=str(runtime))
+    script = Path(__file__).resolve().parents[1] / "scripts" / "nexus_core_session.sh"
+    result = subprocess.run(["bash", str(script), "stop"], env=env, capture_output=True, text=True, timeout=10)
+    assert result.returncode == 1
+    assert "Parada incompleta" in result.stderr
+    assert "Parada das instâncias registradas concluída" not in result.stdout
+    assert state.read_text() == line
