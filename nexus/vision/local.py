@@ -637,9 +637,9 @@ class LocalVision:
             check_cancelled()
             try:
                 alternatives = query()
-            except OllamaTransportError:
-                raise
-            if "qwen3.5:0.8b" not in alternatives:
+            except OllamaTransportError as exc:
+                raise VisionError("Não foi possível consultar a alternativa visual local.") from exc
+            if not isinstance(alternatives, list) or "qwen3.5:0.8b" not in alternatives:
                 raise
             self._check_visual_memory("qwen3.5:0.8b")
             model_name = "qwen3.5:0.8b"

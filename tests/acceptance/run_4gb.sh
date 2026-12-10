@@ -48,5 +48,7 @@ run_stage vision env NEXUS_EXPERIMENTAL_VISION=qwen3.5:0.8b timeout 12m python3 
 run_stage mixed timeout 6m python3 tests/acceptance/mixed_4gb.py
 run_stage desktop_repeat bash -o pipefail -c 'timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py | tee "$1"' _ "$repeat_report"
 run_stage gate_repeat python3 tests/acceptance/quality_gate.py "$repeat_report"
+run_stage light_model timeout 8m ollama pull qwen3:0.6b
+run_stage adaptive_text timeout 5m python3 tests/acceptance/adaptive_text_rc44.py
 cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat
 python3 tests/acceptance/session_gate.py "$stage_report" /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak

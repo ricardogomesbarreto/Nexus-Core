@@ -268,7 +268,7 @@ class OllamaProvider:
             ) from exc
 
         finally:
-            if budget is not None and budget.mode == "eco" and payload.get("keep_alive") in ("0s", "4s"):
+            if budget is not None and payload.get("keep_alive") in ("0s", "4s"):
                 # The unload is asynchronous, including zero-second leases.
                 # Do not extend the window on admission failure (before try).
                 self._compact_expiry = monotonic() + 5
