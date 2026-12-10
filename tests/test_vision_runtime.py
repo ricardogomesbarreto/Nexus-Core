@@ -446,6 +446,10 @@ def test_visual_stream_closes_response_and_preserves_image(monkeypatch, cancel):
 
     transport = OllamaTransport(opener=opener)
     monkeypatch.setattr(transport, "list_models", lambda: ["gemma3:4b"])
+    # The balanced production path now performs memory admission before POST.
+    # Supply a measured inventory separately; keep the stream assertions intact.
+    monkeypatch.setattr(transport, "model_size", lambda name: 1400 * 1024**2)
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
     service = LocalVision(Settings(), transport=transport)
     if cancel:
         with pytest.raises(VisionError, match="Análise cancelada"):
