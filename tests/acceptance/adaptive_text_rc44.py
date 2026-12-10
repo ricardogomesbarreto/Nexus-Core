@@ -25,6 +25,14 @@ def check_definition(answer):
     assert "your-repo-name" not in text and "http" not in text, answer
 
 
+def check_dns(answer):
+    text = unicodedata.normalize("NFKD", answer.casefold()).encode("ascii", "ignore").decode()
+    assert re.search(r"\bdns\b", text), answer
+    assert re.search(r"dominio|nome", text) and re.search(r"\bip\b|enderec", text), answer
+    assert re.search(r"traduz|resolv|conver|associa|mape|transform|encontr", text), answer
+    assert not re.search(r"\bissues?\b|\btags?\b|your-repo-name|https?://", text), answer
+
+
 def main():
     transport = OllamaTransport()
     live = ResourceBudget.available_now_mib
@@ -59,12 +67,35 @@ def main():
                               "model": result.model, "admission_ceiling_mib": ceiling,
                               "elapsed_s": round(time.monotonic() - start, 3)}), flush=True)
         wait_unload()
+        # Distinct question with misleading previous answer. The gate checks
+        # actual model output, never a hardcoded response in the application.
+        dns = ModelRequest(
+            prompt=json.dumps({"historico": [{"usuario": "O que é uma tag?",
+                       "assistente": "Uma tag identifica uma versão do código."}],
+                       "mensagem_atual": "O que é DNS e qual sua função?"},
+                       ensure_ascii=False),
+            system_prompt=CONVERSATION_SYSTEM, context_length=768, max_output_tokens=128,
+            timeout_seconds=60, concise_if_compact=True)
+        with patch.object(ResourceBudget, "available_now_mib", staticmethod(capped)):
+            assert capped() is not None and capped() >= required(light)
+            result = provider.generate(dns)
+            assert result.done and result.model == light
+            check_dns(result.content)
+            print(json.dumps({"benchmark": "adaptive_real_text", "profile": profile,
+                              "model": result.model, "case": "dns"}), flush=True)
+        wait_unload()
         start = time.monotonic()
         result = provider.generate(request)
         assert result.done and result.content.strip() and result.model == primary
         check_definition(result.content)
         print(json.dumps({"benchmark": "adaptive_real_text", "profile": profile,
                           "model": result.model, "elapsed_s": round(time.monotonic() - start, 3)}), flush=True)
+        wait_unload()
+        result = provider.generate(dns)
+        assert result.done and result.model == primary
+        check_dns(result.content)
+        print(json.dumps({"benchmark": "adaptive_real_text", "profile": profile,
+                          "model": result.model, "case": "dns"}), flush=True)
         wait_unload()
 
 

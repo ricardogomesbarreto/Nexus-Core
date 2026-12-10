@@ -73,3 +73,27 @@ def test_repeated_retry_is_not_archived_as_success():
     reply = session.ask("O que é uma tag?")
     assert reply.outcome.error_code == "STALE_REPLY"
     assert len(session.history) == 1
+
+
+@pytest.mark.parametrize("answer", ["Resposta de teste", "x" * 1300, "Sim, claro.", "ok ok ok ok"])
+def test_short_or_opaque_repeated_output_does_not_trigger_retry(answer):
+    agent = Agent([answer, answer])
+    session = ChatSession(agent)
+    session.ask("Primeira pergunta")
+    assert session.ask("Segunda pergunta").text == answer
+    assert len(agent.calls) == 2
+
+
+def test_explicit_repeat_preserves_user_intent():
+    answer = "Uma tag representa uma referência para determinado commit."
+    agent = Agent([answer, answer])
+    session = ChatSession(agent)
+    session.ask("O que é uma tag?")
+    assert session.ask("Repita a resposta anterior.").text == answer
+    assert len(agent.calls) == 2
+
+
+def test_different_technical_terms_are_not_identical():
+    from nexus.desktop.conversation import _same_reply
+    assert not _same_reply("O GitHub usa tags para identificar versões.",
+                           "O GitHub usa issues para registrar tarefas.")

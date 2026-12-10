@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código v0.9.21rc42; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc42-722F37">
+  <img alt="Código candidato v0.9.21rc45; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc45-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## v0.9.21-rc.45 — estabilidade conversacional e regressões
+
+Candidata baseada na RC44, ainda não publicada. A [CI da RC44](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/48468443278) registrou 2097 testes aprovados e três falhas relacionadas ao filtro de repetição. RC45 preserva respostas breves legítimas, saídas opacas e pedidos explícitos de repetição; mantém nova tentativa limitada e sem ações para prosa repetida. Amplia a validação real para perguntas independentes em ambos os modelos/perfis. [Notas](docs/RELEASE_NOTES_v0.9.21rc45.md). Main e release oficial permanecem RC42 até aprovação.
 
 ## v0.9.21-rc.44 — candidata corretiva de memória e instalação
 

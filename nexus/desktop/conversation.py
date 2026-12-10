@@ -19,10 +19,16 @@ def _normalized(text):
 
 def _same_reply(left, right):
     a, b = _normalized(left), _normalized(right)
-    return bool(a and b and (a == b or (
-        min(len(a), len(b)) >= 40
-        and SequenceMatcher(None, a, b).ratio() >= 0.92
-    )))
+    # Brief acknowledgements and opaque outputs are often legitimately equal.
+    # Require actual prose, not a single long token or repeated padding.
+    aw, bw = a.split(), b.split()
+    if min(len(aw), len(bw)) < 4 or min(len(set(aw)), len(set(bw))) < 3:
+        return False
+    if a == b:
+        return True
+    return (min(len(a), len(b)) >= 40
+            and SequenceMatcher(None, aw, bw, autojunk=False).ratio() >= 0.85
+            and SequenceMatcher(None, a, b).ratio() >= 0.92)
 
 
 @dataclass(frozen=True)
@@ -135,7 +141,11 @@ class ChatSession:
                     and outcome.success and outcome.content and outcome.tool_result is None
                     and local_reply is None and self.history and len(reply) >= 12):
                 old_question, old_reply = self.history[-1]
-                if (_normalized(message) != _normalized(old_question)
+                # A user can explicitly request the same text again.
+                repeat_requested = re.match(
+                    r"^(?:nexus[,:]?\s+)?(?:repita|repetir|diga de novo|responda novamente|"
+                    r"mostre novamente|leia novamente)\b", message.strip(), re.I)
+                if (not repeat_requested and _normalized(message) != _normalized(old_question)
                         and _same_reply(reply, old_reply)):
                     retry = self.agent.run(
                         json.dumps({"historico": [], "mensagem_atual": message},
