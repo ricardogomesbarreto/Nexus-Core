@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código candidato v0.9.21rc48; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc48-722F37">
+  <img alt="Código candidato v0.9.21rc49; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc49-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## v0.9.21-rc.49 — precisão semântica e medição de memória
+
+Candidata em branch de homologação, não estável. Corrige instruções para definições técnicas e premissas falsas, preservando ações e contexto. O gate de texto passa a exigir vínculo de tag com commit, rejeita os erros observados na RC48 e inclui perguntas com premissa falsa. Mede amostras de memória anônima/cache ao longo de cada etapa (não apenas no fim). Mantém limites de 4 GB, reserva e modelos. Amplia tentativas do download fixado do Ollama, sem alterar SHA256. [Notas](docs/RELEASE_NOTES_v0.9.21rc49.md).
 
 ## v0.9.21-rc.48 — fila de conversação em 4 GB
 

@@ -9,29 +9,13 @@ from unittest.mock import patch
 from nexus.agent.planner import CONVERSATION_SYSTEM
 from nexus.models.contracts import ModelRequest
 from nexus.models.ollama_provider import _conversation_messages
-import unicodedata
-import re
 from nexus.models.ollama_provider import OllamaProvider
 from nexus.models.ollama_transport import OllamaTransport
 from nexus.models.resource_budget import ResourceBudget
 from paired_text_4gb import wait_unload
 
 
-def check_definition(answer):
-    text = unicodedata.normalize("NFKD", answer.casefold()).encode("ascii", "ignore").decode()
-    assert re.search(r"\bissues?\b", text) and re.search(r"\btags?\b", text), answer
-    assert re.search(r"problema|tarefa|erro|melhoria|solicita|bug", text), answer
-    assert re.search(r"commit|versao|marcador|referencia|ponto", text), answer
-    assert "your-repo-name" not in text and "http" not in text, answer
-
-
-def check_dns(answer):
-    text = unicodedata.normalize("NFKD", answer.casefold()).encode("ascii", "ignore").decode()
-    assert re.search(r"\bdns\b", text), answer
-    assert re.search(r"dominio|nome", text) and re.search(r"\bip\b|enderec", text), answer
-    assert re.search(r"traduz|resolv|conver|associa|mape|transform|encontr", text), answer
-    assert not re.search(r"\bissues?\b|\btags?\b|your-repo-name|https?://", text), answer
-
+from semantic_references_rc49 import check_definition, check_dns, check_dns_negative
 
 def main():
     transport = OllamaTransport()
@@ -102,6 +86,15 @@ def main():
             print(json.dumps({"benchmark": "adaptive_real_text", "profile": profile,
                               "model": result.model, "case": "dns"}), flush=True)
         wait_unload()
+        negative = ModelRequest(
+            prompt="O DNS armazena os arquivos de um site? Explique em português.",
+            system_prompt=CONVERSATION_SYSTEM, context_length=768, max_output_tokens=128,
+            timeout_seconds=60, concise_if_compact=True)
+        with patch.object(ResourceBudget, "available_now_mib", staticmethod(capped)):
+            assert capped() is not None and capped() >= required(light)
+            result = provider.generate(negative)
+            check("dns_false_premise", check_dns_negative, result, profile, light)
+        wait_unload()
         start = time.monotonic()
         result = provider.generate(request)
         assert result.done and result.content.strip() and result.model == primary
@@ -114,6 +107,9 @@ def main():
         check("dns", check_dns, result, profile, primary)
         print(json.dumps({"benchmark": "adaptive_real_text", "profile": profile,
                           "model": result.model, "case": "dns"}), flush=True)
+        wait_unload()
+        result = provider.generate(negative)
+        check("dns_false_premise", check_dns_negative, result, profile, primary)
         wait_unload()
     assert not failures, failures
 

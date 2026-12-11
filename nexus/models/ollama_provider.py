@@ -192,7 +192,7 @@ class OllamaProvider:
             messages.append(
                 {
                     "role": "system",
-                    "content": (request.system_prompt + "\nPergunta simples: responda em 1 a 2 frases, até 35 palavras, sem repetir a pergunta. Se pedirem detalhes, explique o necessário."
+                    "content": (request.system_prompt + "\nPergunta simples: seja breve, sem repetir a pergunta. Se houver vários conceitos, explique cada um em sua própria frase. Não omita uma distinção necessária."
                                 if budget is not None and (budget.mode == "eco" or budget.compact)
                                 and request.concise_if_compact and not request.json_mode
                                 and not request.writing_context
@@ -273,6 +273,13 @@ class OllamaProvider:
             # No change to tool proposals, writing or user data.
             payload["options"]["repeat_penalty"] = 1.10
             payload["options"]["temperature"] = min(request.temperature, 0.1)
+            # Keep precise definitions ahead of brevity on the light model.
+            # Inert conversation only; no extra model call, no changes to tools.
+            if messages and messages[0]["role"] == "system":
+                messages[0]["content"] += (
+                    "\nUse a definição técnica literal. Se houver uma afirmação falsa "
+                    "na pergunta, corrija-a; não confirme uma premissa falsa."
+                )
         messages.extend(_conversation_messages(request, payload["options"]["num_ctx"]))
         try:
             if on_partial is None:
