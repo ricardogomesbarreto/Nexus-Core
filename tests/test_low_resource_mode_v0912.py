@@ -338,6 +338,9 @@ def test_compact_model_lease_requires_stream_and_live_headroom(monkeypatch):
     ("eco", 4, False, False, False),
     ("eco", 4, True, True, False),
     ("eco", 8, True, False, True),
+    ("balanced", 4, True, False, True),
+    ("balanced", 4, False, False, False),
+    ("balanced", 4, True, True, False),
     ("balanced", 16, True, False, False),
 ])
 def test_compact_concise_policy_is_opt_in_and_excludes_tools(
@@ -354,7 +357,12 @@ def test_compact_concise_policy_is_opt_in_and_excludes_tools(
                                    concise_if_compact=enabled, json_mode=json_mode))
     payload = transport.calls[0][0]
     assert payload["messages"][0]["content"].startswith("Regra original.")
-    assert ("até 35 palavras" in payload["messages"][0]["content"]) is expected
+    policy = payload["messages"][0]["content"]
+    assert ("Pergunta simples: seja breve" in policy) is expected
+    assert ("explique cada um em sua própria frase" in policy) is expected
+    assert ("Não omita uma distinção necessária" in policy) is expected
+    if not expected:
+        assert policy == "Regra original."
     assert payload["options"]["num_predict"] == budget.text_predict
 
 
@@ -511,3 +519,20 @@ def test_low_ram_cannot_be_overridden_by_balanced(mode, total_mib):
     assert budget.keep_alive == budget.text_keep_alive() == "0s"
     if mode != "auto":
         assert budget.mode == mode
+
+
+@pytest.mark.parametrize("mode", ["eco", "balanced"])
+def test_compact_conversation_instruction_does_not_restrict_writing(monkeypatch, mode):
+    from nexus.models.ollama_provider import OllamaProvider
+    budget = ResourceBudget.detect(requested=mode, total_bytes=4*GIB,
+                                   available_bytes=3*GIB, cores=2)
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+    transport = Transport()
+    provider = OllamaProvider(model="tiny", transport=transport)
+    provider.resource_budget = budget
+    provider.generate(ModelRequest(prompt="Revise o texto", system_prompt="Regra original.",
+                                   concise_if_compact=True, writing_context=True))
+    payload = transport.calls[0][0]
+    assert payload["messages"][0]["content"] == "Regra original."
+    assert payload["options"]["num_thread"] == 2
+    assert payload["keep_alive"] == "0s"
