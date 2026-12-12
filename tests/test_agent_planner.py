@@ -74,10 +74,10 @@ def proposal(name, arguments):
 
 def test_message_does_not_use_tool(tmp_path):
     agent, router, medium = planner(tmp_path, '{"type":"message","content":"Olá"}')
-    outcome = agent.run("bom dia")
+    outcome = agent.run("avaliação do sistema")
     assert outcome.success and outcome.content == "Olá"
     assert medium.calls == []
-    assert router.requests[0].prompt == "bom dia"
+    assert router.requests[0].prompt == "avaliação do sistema"
     assert router.requests[0].json_mode is True
     assert router.requests[0].context_length == 4096
     assert len(router.requests[0].response_schema["oneOf"]) == 2
@@ -252,3 +252,27 @@ def test_long_revision_is_not_silently_truncated(tmp_path):
     outcome = agent.run("/humanizer " + "a" * 321)
     assert "320 caracteres" in outcome.content
     assert not router.requests
+
+
+@pytest.mark.parametrize("question", [
+    "Como criar uma pasta?", "Por que ler livros?", "E no Linux?",
+    "Quanto custa uma viagem?", "Nexus, como instalar o Python?",
+    "Bom dia!", "Em uma frase, o que é energia?",
+])
+def test_question_never_authorizes_tool(tmp_path, question):
+    agent, router, _ = planner(tmp_path, proposal("system_info", {}))
+    outcome = agent.run(json.dumps({"mensagem_atual": question}))
+    assert outcome.error_code == "INVALID_PROPOSAL"
+    assert not router.requests[0].json_mode
+
+
+def test_response_limits_follow_current_turn(tmp_path):
+    agent, router, _ = planner(tmp_path, "Texto de resposta.")
+    for question in ["Explique DNS em uma frase.", "Explique DNS com exemplos."]:
+        assert agent.run(json.dumps({
+            "historico": [{"usuario": "Resposta curta", "assistente": "Sim."}],
+            "mensagem_atual": question,
+        })).success
+    assert [(r.max_output_tokens, r.timeout_seconds) for r in router.requests] == [
+        (64, 30), (192, 45),
+    ]

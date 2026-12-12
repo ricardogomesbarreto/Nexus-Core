@@ -148,15 +148,24 @@ class OllamaTransport:
             if is_cancelled():
                 raise OllamaCancelledError("Solicitação cancelada.")
             with self.opener(request, timeout=timeout) as response:
+                # urllib applies the original timeout to each socket read.
+                # Bound subsequent reads by the time left after model loading.
+                raw = getattr(getattr(response, "fp", None), "raw", None)
+                connection = getattr(raw, "_sock", None)
                 while True:
                     if is_cancelled():
                         raise OllamaCancelledError("Solicitação cancelada.")
-                    now = monotonic()
-                    if now > deadline:
+                    remaining = deadline - monotonic()
+                    if remaining <= 0:
                         raise OllamaTimeoutError("timeout ao acessar o Ollama")
+                    if connection is not None:
+                        connection.settimeout(remaining)
                     line = response.readline(self.MAX_STREAM_LINE_BYTES + 1)
                     if is_cancelled():
                         raise OllamaCancelledError("Solicitação cancelada.")
+                    now = monotonic()
+                    if now >= deadline:
+                        raise OllamaTimeoutError("timeout ao acessar o Ollama")
                     if not line:
                         raise OllamaInvalidJSONError("Fluxo do Ollama terminou sem conclusão")
                     total_bytes += len(line)
@@ -199,8 +208,8 @@ class OllamaTransport:
             raise OllamaHTTPError(f"Ollama respondeu HTTP {exc.code}", status_code=exc.code) from exc
         except TimeoutError as exc:
             raise OllamaTimeoutError("timeout ao acessar o Ollama") from exc
-        except URLError as exc:
-            if isinstance(exc.reason, TimeoutError):
+        except OSError as exc:
+            if isinstance(getattr(exc, "reason", None), TimeoutError):
                 raise OllamaTimeoutError("timeout ao acessar o Ollama") from exc
             raise OllamaUnavailableError("Ollama indisponível") from exc
 

@@ -601,7 +601,11 @@ def test_qwen35_vision_uses_local_chat_without_thinking(monkeypatch, callback, t
 
     transport = QwenTransport({})
     service = LocalVision(Settings(), transport=transport)
-    assert service.describe(image_bytes(), model="qwen3.5:0.8b",
+    import io
+    from PIL import Image
+    image = io.BytesIO()
+    Image.new("RGB", (960, 720), "white").save(image, "PNG")
+    assert service.describe(image.getvalue(), model="qwen3.5:0.8b",
                             question="O que aparece?", is_cancelled=callback)["description"] == "Uma xícara."
     payload, timeout = transport.calls[0]
     assert payload["think"] is False
@@ -615,7 +619,10 @@ def test_qwen35_vision_uses_local_chat_without_thinking(monkeypatch, callback, t
     assert "Do not guess" in payload["messages"][0]["content"]
     assert payload["messages"][1]["role"] == "user"
     assert payload["messages"][1]["content"] == "O que aparece?"
-    assert base64.b64decode(payload["messages"][1]["images"][0]).startswith(bytes([137])+b"PNG")
+    raw = base64.b64decode(payload["messages"][1]["images"][0])
+    assert raw.startswith(bytes([137])+b"PNG")
+    with Image.open(io.BytesIO(raw)) as normalized:
+        assert max(normalized.size) <= (512 if total_gib == 4 else budget.vision_edge)
     assert "tools" not in payload
 
 

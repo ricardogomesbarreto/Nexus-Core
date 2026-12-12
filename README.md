@@ -17,6 +17,22 @@
 
 # Nexus Core
 
+## Conversa e estabilidade em 12/12/2026
+
+A linha RC48 continua em homologação. Perguntas como “Como criar uma pasta?” recebem uma explicação em texto. Para pedir a ação, use “Crie uma pasta chamada Estudos”. A fila aceita perguntas de acompanhamento como “E no Linux?”.
+
+| Pedido | Tratamento |
+|---|---|
+| Quanto é 17 × 6? | Cálculo local sem carregar o modelo. Aceita dois inteiros de até 12 dígitos em soma, subtração ou multiplicação. |
+| Explique DNS em uma frase. | Até 64 tokens e 30 s por chamada ao modelo. |
+| Explique DNS com exemplos. | Até 192 tokens e 45 s por chamada, com redução conforme a memória disponível. |
+
+São limites por tentativa. A espera na fila e o carregamento de serviços podem aumentar o tempo total. A leitura incremental descarta respostas recebidas após o prazo. Se a conexão cair, o aplicativo informa a indisponibilidade do Ollama.
+
+Na [execução anterior da main](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/48664608719), o pico atingiu 4.000.030.720 bytes. O ensaio agora reserva 32 MB de margem, com duas CPUs, 3.968.000.000 bytes e sem swap. O limite de aprovação continua em 4 GB. A análise de cenas compacta usa até 512 px no lado maior. O OCR tem processamento próprio.
+
+Para testar no Ubuntu, execute `bash scripts/nexus_core_session.sh desktop`. Envie as três perguntas acima, cancele uma explicação longa e faça outra pergunta. Confira a ordem das respostas e a preservação do rascunho. Feche a janela para liberar os serviços iniciados pelo CORE. Em caso de encerramento anormal, execute `bash scripts/nexus_core_session.sh stop`.
+
 ## v0.9.21-rc.48 — fila de conversação em 4 GB
 
 Candidata aprovada na CI do PR, com aceite físico e revisão semântica pendentes. Aceita até oito perguntas textuais pendentes e uma inferência ativa, preserva ordem FIFO, rascunho e contexto; não executa ações pela fila. Cancelar interrompe o turno atual, Recursos → Limpar perguntas em fila descarta as pendentes, fechar limpa a fila. A voz permanece serializada. Gate real inclui envio em rajada, resposta por turno, pressão e encerramento. Não equivale a oito inferências paralelas. [Notas](docs/RELEASE_NOTES_v0.9.21rc48.md).
@@ -39,7 +55,7 @@ Candidata baseada na RC44, ainda não publicada. A [CI da RC44](https://github.c
 
 Corrige leitura de cgroup ilimitado, mantém reserva de 512 MiB, valida admissão também no modo normal e usa `qwen3:0.6b` já instalado quando o modelo padrão não cabe. O modelo explicitamente escolhido é preservado; `NEXUS_TEXT_MODEL_FALLBACK=1` permite alternativa para o padrão explicitamente escolhido, `0` desativa. Sem download em tempo de conversa e sem fallback de propostas JSON de ferramentas. Instale o leve uma vez com `ollama pull qwen3:0.6b` após iniciar os serviços. Integra a migração segura de versões dev/rc e diagnóstico de encerramento. Candidata em validação; não equivale a release estável nem garante inferência com RAM esgotada. [Notas](docs/RELEASE_NOTES_v0.9.21rc44.md).
 
-## Estado revisado — 10/12/2026
+## Estado revisado — 12/12/2026
 
 | Referência | Estado confirmado no GitHub |
 |---|---|

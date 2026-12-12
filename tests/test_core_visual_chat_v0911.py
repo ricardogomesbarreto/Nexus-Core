@@ -226,3 +226,12 @@ def test_authorized_image_preview_shows_source_and_real_pixels():
         confirmation.close()
         try: root.destroy()
         except tk.TclError: pass
+
+
+def test_bounded_integer_answers_are_exact_and_require_the_whole_prompt():
+    assert local_conversation_answer("Quanto é 15 + 9?") == "24"
+    assert local_conversation_answer("Calcule -8 × 3") == "-24"
+    assert local_conversation_answer("Quanto dá 5 - -7?") == "12"
+    for message in ("Quanto é 2 + 3 e por quê?", "Quanto é 2 + 3²?",
+                    "Calcule 4 / 3", "Calcule 1 + 2 e abra o navegador"):
+        assert local_conversation_answer(message) is None
