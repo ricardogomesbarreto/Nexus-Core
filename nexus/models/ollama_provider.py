@@ -52,6 +52,27 @@ def _validate_positive_number(
         )
 
 
+def _technical_context(question: str) -> str:
+    """Short offline glossary, selected only from the current user turn."""
+    if len(question) > 320:
+        return ""
+    terms = set(re.findall(r"\w+", question.casefold()))
+    if terms & {"git", "github", "gitlab"}:
+        glossary = (
+            ({"issue", "issues"}, "Issue: registro de problema, tarefa ou melhoria."),
+            ({"tag", "tags"}, "Tag Git: referência que identifica um commit, geralmente para marcar uma versão."),
+            ({"label", "labels"}, "Label: rótulo para classificar issues e pull requests."),
+            ({"branch", "branches"}, "Branch: referência móvel à ponta de uma linha de desenvolvimento."),
+            ({"pull", "pr"}, "Pull request: proposta de integração de mudanças para revisão."),
+            ({"commit", "commits"}, "Commit: registro de um estado do projeto e seu histórico de origem."),
+        )
+        return " ".join(note for names, note in glossary if names & terms)
+    if "dns" in terms:
+        return ("DNS: resolução de nomes de domínio. Registros A e AAAA associam "
+                "nomes a endereços IP. A hospedagem dos arquivos cabe ao servidor web.")
+    return ""
+
+
 def _conversation_messages(request, context_limit):
     """Use native roles for bounded, read-only desktop conversation."""
     current = {"role": "user", "content": request.prompt}
@@ -273,7 +294,13 @@ class OllamaProvider:
             # No change to tool proposals, writing or user data.
             payload["options"]["repeat_penalty"] = 1.10
             payload["options"]["temperature"] = min(request.temperature, 0.1)
-        messages.extend(_conversation_messages(request, payload["options"]["num_ctx"]))
+        turns = _conversation_messages(request, payload["options"]["num_ctx"])
+        if (messages and request.concise_if_compact and not request.json_mode
+                and not request.writing_context):
+            reference = _technical_context(turns[-1]["content"])
+            if reference:
+                messages[0]["content"] += "\nUse estes conceitos técnicos: " + reference
+        messages.extend(turns)
         try:
             if on_partial is None:
                 raw_response = self.transport.chat(
