@@ -11,7 +11,7 @@ python -m pip install 'build==1.3.0'
 python -m build --wheel --outdir "$work/wheels" "$work/previous"
 python -m build --wheel --outdir "$work/wheels" .
 old="$work/wheels/nexus_core-0.9.21rc42-py3-none-any.whl"
-new="$work/wheels/nexus_core-0.9.21rc49-py3-none-any.whl"
+new="$work/wheels/nexus_core-0.9.21rc50-py3-none-any.whl"
 test -s "$old" && test -s "$new"
 python -m zipfile --test "$old"
 python -m zipfile --test "$new"
@@ -22,18 +22,18 @@ py="$work/venv/bin/python"
 cd "$work"
 export XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_STATE_HOME="$work/state"
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"
-printf 'preserve-rc49\n' > "$XDG_STATE_HOME/acceptance-marker"
+printf 'preserve-rc50\n' > "$XDG_STATE_HOME/acceptance-marker"
 check() {
   local expected="$1"
   "$py" -m pip check
   "$py" -I -c 'import importlib.metadata as m,sys; from importlib.resources import files; assert m.version("nexus-core")==sys.argv[1]; p=files("nexus").joinpath("assets","brand","nexus-core-app-icon.png"); assert p.is_file() and p.read_bytes().startswith(bytes.fromhex("89504e470d0a1a0a"))' "$expected"
   "$py" -I -m nexus.main --version | grep -F "$expected"
-  test "$(cat "$XDG_STATE_HOME/acceptance-marker")" = preserve-rc49
+  test "$(cat "$XDG_STATE_HOME/acceptance-marker")" = preserve-rc50
 }
 "$py" -m pip install "$new"
-check 0.9.21rc49
+check 0.9.21rc50
 "$py" -m pip install --no-deps "$old"
 check 0.9.21rc42
 "$py" -m pip install --no-deps "$new"
-check 0.9.21rc49
+check 0.9.21rc50
 echo 'Distribution smoke: clean install, rollback and upgrade passed; database migration and physical device acceptance are separate.'
