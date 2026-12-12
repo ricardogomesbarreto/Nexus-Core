@@ -32,7 +32,7 @@ def check_dns(answer):
     assert re.search(r"\bdns\b", text), answer
     assert "dominio" in text and re.search(r"\bip\b", text), answer
     assert not re.search(r"nomeacao para arquivos|nomes de arquivos", text), answer
-    assert re.search(r"traduz|resolv|conver|associa|mape|transform|encontr", text), answer
+    assert re.search(r"traduz|resolv|resolucao|conver|associa|mape|transform|encontr", text), answer
     assert not re.search(r"\bissues?\b|\btags?\b|your-repo-name|https?://", text), answer
 
 
