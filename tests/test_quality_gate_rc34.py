@@ -44,3 +44,15 @@ def test_rc31_real_metrics_cannot_pass():
     report.update(first_median_s=6.821, total_median_s=10.469,
                   max_ui_tick_s=0.04, cgroup_peak_bytes=3385524224)
     assert gate.evaluate(report) == ["first_median_s", "total_median_s"]
+
+
+def test_technical_answers_distinguish_valid_resolution_from_file_naming(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parent / "acceptance"))
+    from adaptive_text_rc44 import check_definition, check_dns
+
+    check_dns("DNS é responsável pela resolução de nomes de domínio para endereços IP.")
+    with pytest.raises(AssertionError):
+        check_dns("DNS é um sistema de nomeação para arquivos. Ele mapeia domínios para IP.")
+    check_definition("Uma issue registra uma tarefa. Uma tag identifica um commit.")
+    with pytest.raises(AssertionError):
+        check_definition("Uma issue registra uma tarefa. Uma tag é um marcador de arquivos.")

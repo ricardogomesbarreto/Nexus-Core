@@ -27,6 +27,8 @@ A linha RC48 continua em homologação. Perguntas como “Como criar uma pasta?�
 | Explique DNS em uma frase. | Até 64 tokens e 30 s por chamada ao modelo. |
 | Explique DNS com exemplos. | Até 192 tokens e 45 s por chamada, com redução conforme a memória disponível. |
 
+Para perguntas curtas sobre Git, GitHub, GitLab e DNS, o CORE inclui um glossário local na instrução do modelo. A seleção considera somente a pergunta atual. O modelo ainda gera a resposta e pode errar. A [execução de 12/12](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/48964573334) mostrou confusão entre tags e rótulos apesar dos bons tempos. O teste de precisão agora exige a relação entre tag e commit e rejeita respostas truncadas.
+
 São limites por tentativa. A espera na fila e o carregamento de serviços podem aumentar o tempo total. A leitura incremental descarta respostas recebidas após o prazo. Se a conexão cair, o aplicativo informa a indisponibilidade do Ollama.
 
 Na [execução anterior da main](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/48664608719), o pico atingiu 4.000.030.720 bytes. O ensaio agora reserva 32 MB de margem, com duas CPUs, 3.968.000.000 bytes e sem swap. O limite de aprovação continua em 4 GB. A análise de cenas compacta usa até 512 px no lado maior. O OCR tem processamento próprio.

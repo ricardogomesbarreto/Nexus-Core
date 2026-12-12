@@ -21,15 +21,18 @@ def check_definition(answer):
     text = unicodedata.normalize("NFKD", answer.casefold()).encode("ascii", "ignore").decode()
     assert re.search(r"\bissues?\b", text) and re.search(r"\btags?\b", text), answer
     assert re.search(r"problema|tarefa|erro|melhoria|solicita|bug", text), answer
-    assert re.search(r"commit|versao|marcador|referencia|ponto", text), answer
+    assert re.search(r"\bcommits?\b", text), answer
+    assert re.search(r"marc|versao|versoes|referenc|identific|apont", text), answer
+    assert not re.search(r"(?:adicion|atribu|apont|marc|associ)[^.?!]{0,80}\b(?:arquivos?|diretorios?|pull requests?)\b", text), answer
     assert "your-repo-name" not in text and "http" not in text, answer
 
 
 def check_dns(answer):
     text = unicodedata.normalize("NFKD", answer.casefold()).encode("ascii", "ignore").decode()
     assert re.search(r"\bdns\b", text), answer
-    assert re.search(r"dominio|nome", text) and re.search(r"\bip\b|enderec", text), answer
-    assert re.search(r"traduz|resolv|conver|associa|mape|transform|encontr", text), answer
+    assert "dominio" in text and re.search(r"\bip\b", text), answer
+    assert not re.search(r"nomeacao para arquivos|nomes de arquivos", text), answer
+    assert re.search(r"traduz|resolv|resolucao|conver|associa|mape|transform|encontr", text), answer
     assert not re.search(r"\bissues?\b|\btags?\b|your-repo-name|https?://", text), answer
 
 
@@ -49,7 +52,7 @@ def main():
     failures = []
     def check(case, checker, response, profile, model):
         try:
-            assert response.done and response.content.strip() and response.model == model
+            assert response.done and not response.truncated and response.content.strip() and response.model == model
             checker(response.content)
             passed = True
         except AssertionError:

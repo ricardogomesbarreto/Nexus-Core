@@ -246,3 +246,29 @@ def test_ollama_provider_rejects_incomplete_response():
         provider.generate(
             ModelRequest(prompt="Teste")
         )
+
+
+@pytest.mark.parametrize(("question", "expected", "excluded"), [
+    ("O que é uma tag no Git?", "commit", "Issue:"),
+    ("O que é DNS?", "domínio", "Tag Git:"),
+    ("Como criar uma tag HTML?", None, "Tag Git:"),
+    ("O que significa PR no GitHub?", "integração", "DNS:"),
+])
+def test_glossary_grounds_only_current_question(question, expected, excluded):
+    import json
+    transport = FakeTransport(make_response())
+    provider = OllamaProvider(model="qwen3:1.7b", transport=transport)
+    prompt = json.dumps({"mensagem_atual": question, "historico": [
+        {"usuario": "Explique tags e issues no GitHub e DNS", "assistente": "Histórico."},
+    ]})
+    response = provider.generate(ModelRequest(
+        prompt=prompt, system_prompt="Responda.", concise_if_compact=True,
+    ))
+    messages = transport.calls[0]["payload"]["messages"]
+    assert response.content == "NEXUS_OLLAMA_OK"
+    assert messages[-1]["content"] == question
+    assert excluded not in messages[0]["content"]
+    if expected:
+        assert expected in messages[0]["content"]
+    else:
+        assert messages[0]["content"] == "Responda."
