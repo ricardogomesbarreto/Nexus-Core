@@ -70,6 +70,11 @@ def _conversation_only(prompt: str) -> bool:
     current = current.strip().lower()
     if advisory_mode:
         return True  # Suggestion mode is guaranteed text-only.
+    current = re.sub(r"^nexus[,:]?\s+", "", current)
+    # An instructional question can mention actions without requesting them.
+    if re.match(r"^(?:como|por que|porque|quando|onde|o que significa|"
+                r"explique como|me explique como)\b", current):
+        return True
     # A question about capability is not an instruction to touch the files.
     if re.match(r"^(?:vai poder|vai conseguir|seria possível|é possível|"
                 r"e possível)\b", current) and "?" in current:
@@ -80,8 +85,12 @@ def _conversation_only(prompt: str) -> bool:
                  r"instalar|liste|listar|edite|editar|converta|converter|"
                  r"gere|gerar|transforme|transformar)\b", current):
         return False
+    if current.endswith("?") and re.match(r"^(?:e |mas |isso |então |entao )", current):
+        return True
     return bool(re.match(r"^(?:o que|que |quem|qual|quais|quando|onde|como|"
-                         r"por que|porque|explique|me explique|defina|responda|"
+                         r"quant[oa]s?|calcule|explique|me explique|defina|responda|"
+                         r"em uma frase|em poucas palavras|resposta curta|s[oó] o resultado|"
+                         r"bom dia|boa tarde|boa noite|obrigad[oa]|tudo bem|"
                          r"fale sobre|me conte|você|voce|olá|ola|oi|"
                          r"me dê ideias|me de ideias|preciso de ideias|"
                          r"sugira|sugestões|sugestoes)\b", current))
@@ -431,11 +440,16 @@ class AgentPlanner:
         if conversational:
             # Plain text avoids schema compilation and malformed JSON on small
             # local models. This branch can only be displayed, never executed.
+            current = (_current_message(prompt) or "").strip()
+            brief = re.search(
+                r"\b(?:em uma frase|em poucas palavras|s[oó] o resultado|"
+                r"resposta curta|responda brevemente)\b", current, re.I,
+            ) or re.fullmatch(r"(?:oi|olá|ola|bom dia|boa tarde|boa noite|obrigad[oa])[.!?]*", current, re.I)
             request = ModelRequest(
                 prompt=prompt,
-                system_prompt=CONVERSATION_SYSTEM,
-                context_length=2048, think=False, max_output_tokens=192,
-                timeout_seconds=45, concise_if_compact=True,
+                system_prompt=CONVERSATION_SYSTEM + (" Responda em uma frase." if brief else ""),
+                context_length=2048, think=False, max_output_tokens=64 if brief else 192,
+                timeout_seconds=30 if brief else 45, concise_if_compact=True,
             )
             stream = getattr(self.model_router, "generate_stream", None)
             response = (stream(request, on_partial=on_partial,

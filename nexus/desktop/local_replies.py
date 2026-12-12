@@ -19,6 +19,19 @@ def _normalize_question(message: str) -> str:
 def local_conversation_answer(message: str, *, now: datetime | None = None) -> str | None:
     if not isinstance(message, str):
         return None
+    # Match the original text before ASCII normalization can drop operators.
+    calculation = re.fullmatch(
+        r"(?:quanto (?:é|e|dá|da)|calcule)\s+(-?[0-9]{1,12})\s*"
+        r"([+*×x-])\s*(-?[0-9]{1,12})[?!.]?", message.strip(), re.I,
+    )
+    if calculation:
+        left, operator, right = calculation.groups()
+        a, b = int(left), int(right)
+        if operator == "+":
+            return str(a + b)
+        if operator == "-":
+            return str(a - b)
+        return str(a * b)
     question = _normalize_question(message)
     current = now if now is not None else datetime.now().astimezone()
     if question in {

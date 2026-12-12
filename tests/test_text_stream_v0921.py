@@ -168,7 +168,7 @@ def test_planner_streams_conversation_but_not_tool_proposals(tmp_path):
 
 
 def test_stream_coalesces_bursts_and_flushes_pending_text(monkeypatch):
-    clock = iter([0.0, 0.01, 0.02, 0.11, 0.12, 0.13])
+    clock = iter([0.0, 0.0, 0.01, 0.01, 0.02, 0.02, 0.11, 0.11, 0.12, 0.12, 0.13])
     monkeypatch.setattr("nexus.models.ollama_transport.monotonic", lambda: next(clock))
     frames = Frames([line("A"), line("B"), line("C"), line("D"), line("", done=True)])
     previews = []
@@ -235,3 +235,31 @@ def test_rc39_network_status_queries_are_rate_limited(monkeypatch):
     now[0] = 101.
     window._refresh_network_status()
     assert calls == [100., 101.] and states[-1] == "online"
+
+
+def test_late_final_frame_is_discarded(monkeypatch):
+    from nexus.models.ollama_transport import OllamaTimeoutError
+    clock = iter([0, 0.9, 1.1])
+    monkeypatch.setattr("nexus.models.ollama_transport.monotonic", lambda: next(clock))
+    frames = Frames([line("tarde", done=True)])
+    previews = []
+    with pytest.raises(OllamaTimeoutError):
+        OllamaTransport(opener=lambda *a, **k: frames).chat_stream(
+            payload={}, timeout=1, on_partial=previews.append, is_cancelled=lambda: False,
+        )
+    assert frames.closed and not previews
+
+
+def test_reset_during_stream_is_recoverable():
+    from nexus.models.ollama_transport import OllamaUnavailableError
+
+    class Reset(Frames):
+        def readline(self, size):
+            raise ConnectionResetError()
+
+    frames = Reset([])
+    with pytest.raises(OllamaUnavailableError):
+        OllamaTransport(opener=lambda *a, **k: frames).chat_stream(
+            payload={}, timeout=1, on_partial=lambda _: None, is_cancelled=lambda: False,
+        )
+    assert frames.closed
