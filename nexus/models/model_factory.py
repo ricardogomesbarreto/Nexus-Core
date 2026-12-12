@@ -6,7 +6,7 @@ from nexus.models.router import ModelRouter
 
 # Text-only alternative, smaller than the multimodal checkpoint.
 # RC47 quality and memory acceptance are required before promotion.
-LIGHT_TEXT_MODEL = "qwen2.5:1.5b"
+LIGHT_TEXT_MODEL = "llama3.2:1b-instruct-q4_K_M"
 
 
 def build_model_router(

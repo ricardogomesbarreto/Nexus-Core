@@ -1,6 +1,8 @@
 """Real desktop burst submission: single inference, bounded FIFO, no lost turns."""
 import json
 import time
+import statistics
+import math
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -33,15 +35,25 @@ def main():
         assert not window.input.get("1.0", "end-1c")
         window.input.insert("1.0", "Rascunho não enviado")
         max_tick = 0.0
+        completion_times = []
+        history_start = len(window.session.history)
         last = time.monotonic()
         while window._busy or window._pending_questions:
             root.update()
             now = time.monotonic()
             max_tick = max(max_tick, now - last)
             last = now
+            observed = len(window.session.history) - history_start
+            while len(completion_times) < observed:
+                completion_times.append(now - start)
             assert now - start < 180, "Burst did not complete"
             time.sleep(0.01)
         turns = window.session.history[-6:]
+        assert len(completion_times) == len(questions)
+        gaps = [completion_times[0]] + [b-a for a,b in zip(completion_times, completion_times[1:])]
+        # Queue wait is not model latency; report both separately.
+        ordered = sorted(gaps)
+        p95 = ordered[math.ceil(0.95 * len(ordered))-1]
         assert [q for q, _ in turns] == questions, turns
         assert all(a.strip() for _, a in turns)
         from nexus.desktop.conversation import _same_reply
@@ -61,6 +73,9 @@ def main():
                           "submitted": len(questions),
                           "completed": len(turns), "enqueue_s": round(enqueue_s, 3),
                           "elapsed_s": round(time.monotonic()-start, 3),
+                          "completion_from_enqueue_s": [round(v, 3) for v in completion_times],
+                          "inter_completion_median_s": round(statistics.median(gaps), 3),
+                          "inter_completion_p95_s": round(p95, 3),
                           "max_ui_tick_s": round(max_tick, 3),
                           "peak_bytes": int(Path("/sys/fs/cgroup/memory.peak").read_text())}), flush=True)
         closed = []

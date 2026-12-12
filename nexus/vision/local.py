@@ -644,11 +644,11 @@ class LocalVision:
             self._check_visual_memory("qwen3.5:0.8b")
             model_name = "qwen3.5:0.8b"
         check_cancelled()
-        # Keep more scene detail for the compact Qwen model without changing
-        # its memory admission, thread count, context or output budget.
+        # Bound scene resolution on compact hardware. OCR has its own path;
+        # the real visual reference gate must still pass.
         edge = self.resource_budget.vision_edge
         if model_name.startswith("qwen3.5:") and self.resource_budget.compact:
-            edge = max(edge, 640)
+            edge = min(edge, 512)
         normalized = self._normalize_image(image, max_edge=edge)
         check_cancelled()
         options = self.resource_budget.vision_options()

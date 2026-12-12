@@ -10,12 +10,20 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código candidato v0.9.21rc48; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc48-722F37">
+  <img alt="Código candidato v0.9.21rc50; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc50-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## v0.9.21-rc.50 — latência proporcional e margem de memória
+
+Candidata em teste. RC49: 2149 testes aprovados, 13/16 etapas, zero OOM; medianas totais 8,556/9,151 s, seis falhas semânticas (incluindo falsos negativos de formatação). RC50 restaura concisão para perguntas simples, mantém precisão e pedidos detalhados, testa Llama 3.2 1B Instruct Q4_K_M (808 MB) como alternativa textual local; não exclui os modelos anteriores. Corrige avaliação de Markdown e confusão de tag/label, rejeita respostas truncadas. Reduz dimensão de imagem compacta para 512, mantém OCR e referências visuais. CI limitada a 3.968.000.000 bytes, zero swap e limite de aprovação de 4 GB intacto; margem de 32 MB para pequenas variações do contador, não prova menor consumo em hardware real. [Notas](docs/RELEASE_NOTES_v0.9.21rc50.md).
+
+## v0.9.21-rc.49 — precisão semântica e medição de memória
+
+Candidata em branch de homologação, não estável. Corrige instruções para definições técnicas e premissas falsas, preservando ações e contexto. O gate de texto passa a exigir vínculo de tag com commit, rejeita os erros observados na RC48 e inclui perguntas com premissa falsa. Mede amostras de memória anônima/cache ao longo de cada etapa (não apenas no fim). Mantém limites de 4 GB, reserva e modelos. Amplia tentativas do download fixado do Ollama, sem alterar SHA256. [Notas](docs/RELEASE_NOTES_v0.9.21rc49.md).
 
 ## v0.9.21-rc.48 — fila de conversação em 4 GB
 

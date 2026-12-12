@@ -33,8 +33,8 @@ class Transport:
     def model_size(self, name):
         if name == "qwen3:1.7b":
             return 1400 * MIB
-        if name == "qwen2.5:1.5b" and self.light:
-            return 986_000_000
+        if name == "llama3.2:1b-instruct-q4_K_M" and self.light:
+            return 808_000_000
         raise OllamaInvalidJSONError("modelo ausente")
     def chat(self, *, payload, timeout):
         self.calls.append(payload)
@@ -55,7 +55,7 @@ def test_busy_eight_gb_selects_light_then_recovers_normal(monkeypatch, profile):
     transport = Transport()
     router = build_model_router(Settings(), transport_factory=lambda **kw: transport)
     request = ModelRequest(prompt="O que é um issue?")
-    assert router.generate(request).model == "qwen2.5:1.5b"
+    assert router.generate(request).model == "llama3.2:1b-instruct-q4_K_M"
     assert transport.calls[-1]["keep_alive"] == "0s"
     assert transport.calls[-1]["options"]["num_ctx"] <= 768
     available[0] = 3000
@@ -122,11 +122,11 @@ def test_text_alternative_uses_bounded_sampling_only_for_conversation(monkeypatc
     transport = Transport()
     router = build_model_router(Settings(), transport_factory=lambda **kw: transport)
     assert router.generate(ModelRequest(prompt="Explique DNS", temperature=0.7,
-                                       concise_if_compact=True)).model == "qwen2.5:1.5b"
+                                       concise_if_compact=True)).model == "llama3.2:1b-instruct-q4_K_M"
     options = transport.calls[-1]["options"]
     assert options["temperature"] == 0.1 and options["repeat_penalty"] == 1.10
     assert options["num_ctx"] <= 768 and options["num_batch"] <= 32
     assert router.generate(ModelRequest(prompt="Escreva uma frase", temperature=0.7,
-                                       writing_context=True)).model == "qwen2.5:1.5b"
+                                       writing_context=True)).model == "llama3.2:1b-instruct-q4_K_M"
     assert transport.calls[-1]["options"]["temperature"] == 0.7
     assert "repeat_penalty" not in transport.calls[-1]["options"]

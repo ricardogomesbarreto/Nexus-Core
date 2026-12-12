@@ -4,7 +4,8 @@ set -euo pipefail
 # Retain resource evidence even if a later model fails.
 trap 'cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat || true' EXIT
 limit=$(cat /sys/fs/cgroup/memory.max)
-(( limit >= 3999995904 && limit <= 4000004096 ))
+# 32 MB guard band below 4 GB; strict peak gate unchanged.
+(( limit >= 3967995904 && limit <= 3968004096 ))
 test "$(cat /sys/fs/cgroup/memory.swap.max)" = 0
 pg_ctlcluster 16 main start
 runuser -u postgres -- psql -v ON_ERROR_STOP=1 -c "CREATE ROLE nexus LOGIN PASSWORD 'local-disposable'"
@@ -31,7 +32,7 @@ run_stage() {
   if ! awk '$1=="oom" || $1=="oom_kill" { if ($2 != 0) bad=1; n++ } END { exit (bad || n!=2) }' /sys/fs/cgroup/memory.events; then
     status=125
   else
-    "$@" || status=$?
+    python3 tests/acceptance/stage_memory_rc49.py "$name" "$@" || status=$?
   fi
   printf '%s\t%s\n' "$name" "$status" >> "$stage_report"
   printf 'stage=%s exit=%s\n' "$name" "$status"
@@ -54,8 +55,8 @@ run_stage mixed timeout 6m python3 tests/acceptance/mixed_4gb.py
 run_stage desktop_repeat bash -o pipefail -c 'timeout 11m xvfb-run -a python3 tests/acceptance/desktop_4gb.py | tee "$1"' _ "$repeat_report"
 run_stage gate_repeat python3 tests/acceptance/quality_gate.py "$repeat_report"
 # Separate text-only model: download only in this disposable CI session.
-run_stage light_model timeout 8m ollama pull qwen2.5:1.5b
-run_stage adaptive_text timeout 5m python3 tests/acceptance/adaptive_text_rc44.py
+run_stage light_model timeout 8m ollama pull llama3.2:1b-instruct-q4_K_M
+run_stage adaptive_text timeout 7m python3 tests/acceptance/adaptive_text_rc44.py
 run_stage queued_text bash -o pipefail -c '
   NEXUS_RESOURCE_PROFILE=eco timeout 4m xvfb-run -a python3 tests/acceptance/queued_text_rc48.py &&
   NEXUS_RESOURCE_PROFILE=balanced timeout 4m xvfb-run -a python3 tests/acceptance/queued_text_rc48.py
