@@ -33,7 +33,7 @@ def main():
     failures = []
     def check(case, checker, response, profile, model):
         try:
-            assert response.done and response.content.strip() and response.model == model
+            assert response.done and not response.truncated and response.content.strip() and response.model == model
             checker(response.content)
             passed = True
         except AssertionError:
@@ -41,7 +41,7 @@ def main():
             failures.append((profile, model, case))
         print(json.dumps({"benchmark": "semantic_quality", "profile": profile,
                           "model": model, "case": case, "passed": passed,
-                          "answer": response.content[:800]}, ensure_ascii=False), flush=True)
+                          "truncated": response.truncated, "answer": response.content[:800]}, ensure_ascii=False), flush=True)
 
     for profile in ("eco", "balanced"):
         wait_unload()

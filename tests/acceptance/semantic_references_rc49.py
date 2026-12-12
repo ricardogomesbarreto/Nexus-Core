@@ -8,7 +8,9 @@ import unicodedata
 
 
 def normalized(answer):
-    return unicodedata.normalize("NFKD", answer.casefold()).encode("ascii", "ignore").decode()
+    text = unicodedata.normalize("NFKD", answer.casefold()).encode("ascii", "ignore").decode()
+    # Formatting is not a conceptual error.
+    return re.sub(r"[*_`]", "", text)
 
 
 def check_definition(answer):
@@ -22,6 +24,7 @@ def check_definition(answer):
     assert not re.search(r"\b(?:e|como|representa)\s+(?:uma?\s+)?(?:etiqueta|rotulo|label)\b", issue), answer
     assert re.search(r"\bcommits?\b", tag), answer
     assert re.search(r"marc|referenc|identif|apont|nome|versao|versoes", tag), answer
+    assert not re.search(r"(?:adicion|atribu|apont|marc|associ)[^.?!]{0,90}\b(?:issues?|pull requests?)\b", tag), answer
     # The observed RC48 error describes a tag as attached to a file/directory.
     assert not re.search(r"(?:adicion|atribu|apont|marc|associ)[^.?!]{0,75}\b(?:arquivo|diretorio)s?\b", tag), answer
 

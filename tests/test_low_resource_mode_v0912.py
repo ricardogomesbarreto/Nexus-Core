@@ -358,9 +358,9 @@ def test_compact_concise_policy_is_opt_in_and_excludes_tools(
     payload = transport.calls[0][0]
     assert payload["messages"][0]["content"].startswith("Regra original.")
     policy = payload["messages"][0]["content"]
-    assert ("Pergunta simples: seja breve" in policy) is expected
-    assert ("explique cada um em sua própria frase" in policy) is expected
-    assert ("Não omita uma distinção necessária" in policy) is expected
+    assert ("Pergunta simples: até 35 palavras" in policy) is expected
+    assert ("Uma frase por conceito" in policy) is expected
+    assert ("Se pedirem detalhes, explique o necessário" in policy) is expected
     if not expected:
         assert policy == "Regra original."
     assert payload["options"]["num_predict"] == budget.text_predict

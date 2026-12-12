@@ -53,3 +53,17 @@ def test_false_premise():
     checks.check_dns_negative("Não, o DNS não armazena os arquivos dos sites. Ele traduz nomes de domínio em endereços IP.")
     with pytest.raises(AssertionError):
         checks.check_dns_negative("Sim, o DNS armazena arquivos e traduz nomes de domínio para endereços IP.")
+
+
+def test_markdown_does_not_invalidate_correct_negative_answer():
+    checks.check_dns_negative("**DNS** **não armazena os arquivos de um site**. Ele resolve nomes de domínio em endereços IP.")
+
+
+def test_tag_assigned_to_issue_even_if_commit_mentioned_is_wrong():
+    with pytest.raises(AssertionError):
+        checks.check_definition("Um issue registra um problema. Uma tag é um identificador que pode ser atribuído a um issue ou a um commit.")
+
+
+def test_bold_issue_label_is_still_wrong():
+    with pytest.raises(AssertionError):
+        checks.check_definition("**Issue** é uma **etiqueta** para um problema. **Tag** identifica um commit.")
