@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código candidato v0.9.21rc51; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc51-722F37">
+  <img alt="Código candidato v0.9.21rc52; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc52-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## RC52 — latência de inferência e CPU adaptativa
+
+Candidata em homologação. RC51 [CI 49158158594](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/49158158594): 2153 testes, 14/17 etapas, zero OOM, oito casos semânticos aprovados; 25/25 perguntas prolongadas ECO, mediana 10,087 s, p95 11,436 s, memória anônima após cinco rajadas 67.379.200 a 68.628.480 bytes (primeira e última). O perfil normal não executou após a reprovação de latência. RC52 permite até duas threads interativas conforme afinidade e quota cgroup v2 visível, conserva uma em quota inferior a duas CPUs, registra duração de carregamento, avaliação do prompt e geração sem registrar conteúdo, e exige ambos perfis no ensaio prolongado se não houve OOM. Limites de 3 s/8 s, UI e RAM intactos. [Notas](docs/RELEASE_NOTES_v0.9.21rc52.md).
 
 ## RC51 — ensaio prolongado e latência proporcional
 
