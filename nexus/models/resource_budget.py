@@ -87,6 +87,20 @@ def _logical_cores() -> int:
     return max(1, os.cpu_count() or 1)
 
 
+def effective_cpu_capacity() -> int:
+    """Bound logical CPU affinity by the local cgroup v2 quota, when known."""
+    count = _logical_cores()
+    try:
+        quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()
+        if quota != "max":
+            q, p = int(quota), int(period)
+            if q > 0 and p > 0:
+                count = min(count, max(1, q // p))
+    except (OSError, ValueError):
+        pass
+    return count
+
+
 @dataclass(frozen=True)
 class ResourceBudget:
     mode: str

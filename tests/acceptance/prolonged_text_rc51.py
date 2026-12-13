@@ -128,7 +128,7 @@ def main():
         assert p95(elapsed) <= 30.0
         # Conservative regression threshold; not proof of no leak. Compare idle
         # after every unload, using first completed burst as warm baseline.
-        assert idle_samples[-1] - idle_samples[0] <= 128*1024**2
+        assert max(idle_samples[1:]) - idle_samples[0] <= 128*1024**2
         assert report["peak_bytes"] <= 4_000_000_000
         closed = []
         root.bind("<Destroy>", lambda e: closed.append(True) if e.widget is root else None, add="+")
