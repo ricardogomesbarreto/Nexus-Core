@@ -60,5 +60,9 @@ run_stage queued_text bash -o pipefail -c '
   NEXUS_RESOURCE_PROFILE=eco timeout 4m xvfb-run -a python3 tests/acceptance/queued_text_rc48.py &&
   NEXUS_RESOURCE_PROFILE=balanced timeout 4m xvfb-run -a python3 tests/acceptance/queued_text_rc48.py
 '
+run_stage prolonged_text bash -o pipefail -c '
+  NEXUS_RESOURCE_PROFILE=eco timeout 12m xvfb-run -a python3 tests/acceptance/prolonged_text_rc51.py &&
+  NEXUS_RESOURCE_PROFILE=balanced timeout 12m xvfb-run -a python3 tests/acceptance/prolonged_text_rc51.py
+'
 cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat
 python3 tests/acceptance/session_gate.py "$stage_report" /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak
