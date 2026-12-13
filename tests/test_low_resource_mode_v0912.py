@@ -457,16 +457,18 @@ def test_rc39_concise_policy_never_changes_writing_request(monkeypatch):
 
 
 @pytest.mark.parametrize("mode,gib,streaming,concise,writing,expected", [
-    ("eco", 4, True, True, False, 1),
+    ("eco", 4, True, True, False, 2),
     ("eco", 4, True, False, False, 2),
     ("eco", 4, False, True, False, 2),
     ("eco", 4, True, True, True, 2),
     ("eco", 8, True, True, False, 2),
     ("balanced", 16, True, True, False, 4),
 ])
-def test_rc40_compact_interactive_threads_leave_scheduling_headroom(
+def test_compact_interactive_threads_respect_cpu_capacity(
         monkeypatch, mode, gib, streaming, concise, writing, expected):
     from nexus.models.ollama_provider import OllamaProvider
+
+    monkeypatch.setattr("nexus.models.ollama_provider.effective_cpu_capacity", lambda: 2)
 
     class StreamingTransport(Transport):
         def chat_stream(self, *, payload, timeout, on_partial, is_cancelled):
@@ -511,3 +513,28 @@ def test_low_ram_cannot_be_overridden_by_balanced(mode, total_mib):
     assert budget.keep_alive == budget.text_keep_alive() == "0s"
     if mode != "auto":
         assert budget.mode == mode
+
+
+@pytest.mark.parametrize("quota,expected", [("100000 100000", 1), ("150000 100000", 1),
+                                             ("200000 100000", 2), ("max 100000", 8)])
+def test_effective_cpu_capacity_respects_quota(monkeypatch, quota, expected):
+    from nexus.models import resource_budget
+    monkeypatch.setattr(resource_budget, "_logical_cores", lambda: 8)
+    monkeypatch.setattr(resource_budget.Path, "read_text", lambda self: quota)
+    assert resource_budget.effective_cpu_capacity() == expected
+
+
+def test_compact_stream_single_cpu_retains_one_thread(monkeypatch):
+    from nexus.models.ollama_provider import OllamaProvider
+    monkeypatch.setattr("nexus.models.ollama_provider.effective_cpu_capacity", lambda: 1)
+    monkeypatch.setattr(ResourceBudget, "available_now_mib", staticmethod(lambda: 3000))
+    class StreamingTransport(Transport):
+        def chat_stream(self, *, payload, timeout, on_partial, is_cancelled):
+            return self.chat(payload=payload, timeout=timeout)
+    transport = StreamingTransport()
+    provider = OllamaProvider(model="tiny", transport=transport)
+    provider.resource_budget = ResourceBudget.detect(requested="eco", total_bytes=4*GIB,
+                                                      available_bytes=3*GIB, cores=4)
+    provider.generate_stream(ModelRequest(prompt="Explique uma rede", concise_if_compact=True),
+                             on_partial=lambda text: None, is_cancelled=lambda: False)
+    assert transport.calls[0][0]["options"]["num_thread"] == 1

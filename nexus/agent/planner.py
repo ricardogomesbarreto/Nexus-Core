@@ -22,6 +22,21 @@ CONVERSATION_SYSTEM = (
 )
 
 
+def _single_definition(question: str) -> bool:
+    """Use a modest budget for a single independent definition only."""
+    if len(question) > 100:
+        return False
+    match = re.fullmatch(
+        r"(?:o que (?:é|e|são|sao) |defina )([^?!.\n]{1,75})[?!.]?", question.strip(), re.I
+    )
+    if not match:
+        return False
+    return not re.search(
+        r"\b(?:e|ou|entre|exemplos?|detalhes?|compare|comparação|diferença|passos?|vantagens?|desvantagens?|isso|isto|esse|essa|anterior)\b|[,;:]",
+        match.group(1), re.I,
+    )
+
+
 class ProposalError(ValueError):
     """A saída do modelo não representa uma única ação válida."""
 
@@ -445,11 +460,17 @@ class AgentPlanner:
                 r"\b(?:em uma frase|em poucas palavras|s[oó] o resultado|"
                 r"resposta curta|responda brevemente)\b", current, re.I,
             ) or re.fullmatch(r"(?:oi|olá|ola|bom dia|boa tarde|boa noite|obrigad[oa])[.!?]*", current, re.I)
+            definition = not brief and _single_definition(current)
             request = ModelRequest(
                 prompt=prompt,
-                system_prompt=CONVERSATION_SYSTEM + (" Responda em uma frase." if brief else ""),
-                context_length=2048, think=False, max_output_tokens=64 if brief else 192,
-                timeout_seconds=30 if brief else 45, concise_if_compact=True,
+                system_prompt=CONVERSATION_SYSTEM + (
+                    " Responda em uma frase." if brief else
+                    " Defina em uma ou duas frases, sem exemplos desnecessários." if definition else ""
+                ),
+                context_length=2048, think=False,
+                max_output_tokens=64 if brief else 96 if definition else 192,
+                timeout_seconds=30 if brief else 35 if definition else 45,
+                concise_if_compact=True,
             )
             stream = getattr(self.model_router, "generate_stream", None)
             response = (stream(request, on_partial=on_partial,

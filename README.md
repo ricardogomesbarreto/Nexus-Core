@@ -10,12 +10,20 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código candidato v0.9.21rc48; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc48-722F37">
+  <img alt="Código candidato v0.9.21rc52; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc52-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## RC52 — latência de inferência e CPU adaptativa
+
+Candidata em homologação. RC51 [CI 49158158594](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/49158158594): 2153 testes, 14/17 etapas, zero OOM, oito casos semânticos aprovados; 25/25 perguntas prolongadas ECO, mediana 10,087 s, p95 11,436 s, memória anônima após cinco rajadas 67.379.200 a 68.628.480 bytes (primeira e última). O perfil normal não executou após a reprovação de latência. RC52 permite até duas threads interativas conforme afinidade e quota cgroup v2 visível, conserva uma em quota inferior a duas CPUs, registra duração de carregamento, avaliação do prompt e geração sem registrar conteúdo, e exige ambos perfis no ensaio prolongado se não houve OOM. Limites de 3 s/8 s, UI e RAM intactos. [Notas](docs/RELEASE_NOTES_v0.9.21rc52.md).
+
+## RC51 — ensaio prolongado e latência proporcional
+
+Candidata de homologação baseada no SHA aprovado `fc8ce44` da RC48, não na branch RC50 reprovada. A CI [48968385323](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/48968385323) aprovou 2143 testes, 16/16 etapas, zero OOM, medianas completas 7,685/7,856 s, pico 3968004096 bytes. RC48 publicada em 12/12/2026. RC51 limita apenas definições independentes de um conceito a 96 tokens/35 s por chamada, preserva pedidos explícitos curtos (64/30) e detalhados (192/45), sujeitando todos à política física de recursos. Inclui 50 perguntas reais em cinco rajadas de cinco por perfil (25 ECO + 25 Balanced), mede espera e serviço separadamente, valida uma solicitação ativa, ordem, descarregamento, memória anônima e latência. Novo gate obrigatório de 17 etapas, teto de 4 GB mantido. Ainda não aprovado. [Notas RC51](docs/RELEASE_NOTES_v0.9.21rc51.md).
 
 ## Conversa e estabilidade em 12/12/2026
 

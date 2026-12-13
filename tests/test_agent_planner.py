@@ -92,7 +92,7 @@ def test_general_question_uses_plain_text_and_cannot_run_system_info(tmp_path):
     assert outcome.error_code == "INVALID_PROPOSAL"
     assert router.requests[0].response_schema is None
     assert router.requests[0].json_mode is False
-    assert router.requests[0].max_output_tokens == 192
+    assert router.requests[0].max_output_tokens == 96
     assert "Ferramentas disponíveis" not in router.requests[0].system_prompt
     assert "DECISION=DENY" in (tmp_path / "agent-audit.log").read_text()
 
@@ -276,3 +276,22 @@ def test_response_limits_follow_current_turn(tmp_path):
     assert [(r.max_output_tokens, r.timeout_seconds) for r in router.requests] == [
         (64, 30), (192, 45),
     ]
+
+
+@pytest.mark.parametrize("question,tokens,timeout", [
+    ("O que é DNS?", 96, 35),
+    ("O que e DNS?", 96, 35),
+    ("Defina fotossíntese.", 96, 35),
+    ("O que são placas tectônicas?", 96, 35),
+    ("O que é DNS e DHCP?", 192, 45),
+    ("O que é DNS? Dê exemplos.", 192, 45),
+    ("O que é isso?", 192, 45),
+    ("O que é DNS em uma frase?", 64, 30),
+    ("O que é DNS com detalhes?", 192, 45),
+])
+def test_definition_budget_preserves_detailed_and_followup_intent(tmp_path, question, tokens, timeout):
+    agent, router, _ = planner(tmp_path, "Texto de resposta.")
+    assert agent.run(json.dumps({"mensagem_atual": question})).success
+    request = router.requests[-1]
+    assert not request.json_mode
+    assert (request.max_output_tokens, request.timeout_seconds) == (tokens, timeout)

@@ -6,6 +6,7 @@ from dataclasses import replace
 from time import monotonic, sleep
 from collections.abc import Mapping
 
+from nexus.models.resource_budget import effective_cpu_capacity
 from nexus.models.contracts import (
     ModelProtocolError,
     ModelProviderError,
@@ -275,13 +276,15 @@ class OllamaProvider:
             payload["options"].update(budget.text_options(
                 request.context_length, request.max_output_tokens,
             ))
-            # Leave CPU scheduling headroom for Tk during interactive compact
-            # conversation. This limits inference threads, not CPU affinity;
-            # the runtime may still have other worker threads.
+            # Use both allowed workers when the effective CPU quota permits.
+            # Retain a one-worker path on single-core or fractional quotas.
+            # The independent UI latency gate must still pass.
             if (budget.compact and on_partial is not None
                     and request.concise_if_compact and not request.writing_context
                     and not request.json_mode):
-                payload["options"]["num_thread"] = 1
+                payload["options"]["num_thread"] = min(
+                    budget.num_thread, effective_cpu_capacity(), 2
+                )
             if request.writing_context and (budget.mode == "eco" or budget.compact):
                 # Only short explicit writing requests. Retain the existing
                 # threads, batch, keepalive and memory admission policy.
@@ -343,9 +346,20 @@ class OllamaProvider:
                 # Do not extend the window on admission failure (before try).
                 self._compact_expiry = monotonic() + 5
 
-        return self._parse_response(
-            raw_response
-        )
+        response = self._parse_response(raw_response)
+        # Ollama durations are nanoseconds. Do not log prompts or answers.
+        metrics = {}
+        for name in ("total_duration", "load_duration", "prompt_eval_duration", "eval_duration"):
+            value = raw_response.get(name)
+            if type(value) is int and value >= 0:
+                metrics[name + "_ms"] = round(value / 1_000_000, 2)
+        if metrics:
+            logging.getLogger("nexus.models").info(
+                "inferência local modelo=%s threads=%s tokens_entrada=%s tokens_saida=%s métricas=%s",
+                response.model, payload["options"].get("num_thread"),
+                response.prompt_tokens, response.output_tokens, metrics,
+            )
+        return response
 
     @staticmethod
     def _parse_response(
