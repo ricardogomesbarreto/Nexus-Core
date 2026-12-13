@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código candidato v0.9.21rc52; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc52-722F37">
+  <img alt="Código candidato v0.9.21rc53; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc53-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## RC53 — ensaio prolongado de 100 perguntas
+
+Candidata baseada na RC52 aprovada: [CI 49172196140](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/49172196140), 2158 testes, 17/17 etapas, 50/50 perguntas prolongadas, zero OOM; medianas desktop 3,397/3,459 s. RC53 amplia o ensaio para 50 perguntas distintas por perfil (100 no total, dez rajadas em cada sessão), incluindo ciências, matemática, cidadania e informática. Detecta repetição indevida inclusive entre turnos não adjacentes, preserva limites de latência, memória, FIFO e descarregamento. Não modifica o motor de inferência aprovado na RC52; versão, testes e documentação atualizados. Ainda em homologação. [Notas RC53](docs/RELEASE_NOTES_v0.9.21rc53.md).
 
 ## RC52 — latência de inferência e CPU adaptativa
 

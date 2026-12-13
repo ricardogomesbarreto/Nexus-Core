@@ -1,4 +1,4 @@
-"""25 real questions per profile, five bursts; observe completed turns independently of bounded history."""
+"""50 real questions per profile, ten bursts; observe completed turns independently of bounded history."""
 import json
 import math
 import statistics
@@ -22,6 +22,15 @@ QUESTIONS = [
     "O que é um protocolo de rede?", "O que é uma máscara de sub-rede?", "O que é um firewall?",
     "O que é criptografia?", "O que é autenticação?", "O que é uma cópia de segurança?",
     "O que é um teste unitário?",
+    "O que é fotossíntese?", "O que é gravidade?", "O que é um ecossistema?",
+    "O que é energia solar?", "O que é uma molécula?", "O que é um eclipse?",
+    "O que é um vulcão?", "O que é pressão atmosférica?", "O que é evaporação?",
+    "O que é um número primo?", "O que é uma fração?", "O que é geometria?",
+    "O que é uma porcentagem?", "O que é uma metáfora?", "O que é um sinônimo?",
+    "O que é uma democracia?", "O que é uma constituição?", "O que é uma cooperativa?",
+    "O que é uma fonte renovável?", "O que é reciclagem?", "O que é um sensor?",
+    "O que é um circuito elétrico?", "O que é uma planilha?", "O que é acessibilidade digital?",
+    "O que é um arquivo CSV?",
 ]
 
 def anon_bytes():
@@ -42,6 +51,7 @@ def wait_unload(root):
 def main():
     budget = ResourceBudget.detect()
     assert budget.compact
+    assert len(QUESTIONS) == 50 and len(set(QUESTIONS)) == 50
     root = create_desktop_root()
     confirmation = DesktopConfirmation()
     app = build_application(confirmation_handler=confirmation)
@@ -68,7 +78,7 @@ def main():
                 end = time.monotonic()
                 with lock:
                     observations.append((message, reply.outcome.success,
-                                         bool(reply.text.strip()), start, end))
+                                         bool(reply.text.strip()), start, end, reply.text))
                 return reply
             finally:
                 with lock:
@@ -105,14 +115,21 @@ def main():
             wait_unload(root)
             idle_samples.append(anon_bytes())
         assert [item[0] for item in observations] == QUESTIONS
-        assert all(success and nonempty for _, success, nonempty, _, _ in observations)
+        assert all(success and nonempty for _, success, nonempty, _, _, _ in observations)
         assert peak_active == 1
-        elapsed = [end-start for _, _, _, start, end in observations]
-        waits = [start-submitted[q] for q, _, _, start, _ in observations]
+        elapsed = [end-start for _, _, _, start, end, _ in observations]
+        waits = [start-submitted[q] for q, _, _, start, _, _ in observations]
+        # The 50 prompts differ; detect repeated boilerplate even when
+        # non-adjacent, not merely empty replies. The small corpus is public.
+        from nexus.desktop.conversation import _same_reply
+        duplicates = [(q, other_q) for i, (q, _, _, _, _, answer) in enumerate(observations)
+                      for other_q, _, _, _, _, other in observations[i+1:]
+                      if _same_reply(answer, other)]
         def p95(values):
             return sorted(values)[math.ceil(len(values)*0.95)-1]
         report = {
-            "benchmark": "prolonged_text_rc51", "profile": budget.mode,
+            "benchmark": "prolonged_text_rc53", "profile": budget.mode,
+            "duplicate_pairs": duplicates,
             "submitted": len(QUESTIONS), "completed": len(observations),
             "peak_active": peak_active, "service_median_s": round(statistics.median(elapsed), 3),
             "service_p95_s": round(p95(elapsed), 3),
@@ -123,6 +140,7 @@ def main():
             "total_elapsed_s": round(time.monotonic()-total_start, 3),
         }
         print(json.dumps(report), flush=True)
+        assert not duplicates, duplicates
         assert ui_max < 0.10
         assert statistics.median(elapsed) <= 8.0
         assert p95(elapsed) <= 30.0
