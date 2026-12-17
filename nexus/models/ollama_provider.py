@@ -108,7 +108,14 @@ def _conversation_messages(request, context_limit):
         if not user.strip() or not assistant.strip():
             continue
         if len(user) + len(assistant) > remaining:
-            break
+            # Keep the most recent subject for follow-ups on compact devices.
+            # Never shorten the current question or splice in an older turn.
+            if messages or remaining < 96:
+                break
+            user = user[:max(remaining // 2, remaining - len(assistant))]
+            available = remaining - len(user)
+            if len(assistant) > available:
+                assistant = assistant[:available - 1].rstrip() + "…"
         remaining -= len(user) + len(assistant)
         messages[0:0] = [{"role": "user", "content": user},
                          {"role": "assistant", "content": assistant}]

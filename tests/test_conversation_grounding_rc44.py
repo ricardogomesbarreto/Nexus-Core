@@ -97,3 +97,18 @@ def test_different_technical_terms_are_not_identical():
     from nexus.desktop.conversation import _same_reply
     assert not _same_reply("O GitHub usa tags para identificar versões.",
                            "O GitHub usa issues para registrar tarefas.")
+
+
+def test_compact_followup_keeps_recent_topic_within_budget():
+    question = "Pode explicar isso com um exemplo?"
+    previous = {"usuario": "Contexto " * 25, "assistente": "Resposta " * 26}
+    req = ModelRequest(prompt=json.dumps({
+        "historico": [{"usuario": "Antigo", "assistente": "Outro tema"}, previous],
+        "mensagem_atual": question,
+    }), concise_if_compact=True)
+    turns = _conversation_messages(req, 768)
+    assert [turn["role"] for turn in turns] == ["user", "assistant", "user"]
+    assert turns[0]["content"].startswith("Contexto")
+    assert turns[1]["content"].startswith("Resposta")
+    assert turns[-1]["content"] == question
+    assert sum(len(turn["content"]) for turn in turns) <= 768 - 384
