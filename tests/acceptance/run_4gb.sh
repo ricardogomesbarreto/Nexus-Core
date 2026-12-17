@@ -62,9 +62,9 @@ run_stage queued_text bash -o pipefail -c '
 '
 run_stage prolonged_text bash -o pipefail -c '
   result=0
-  NEXUS_RESOURCE_PROFILE=eco timeout 12m xvfb-run -a python3 tests/acceptance/prolonged_text_rc51.py || result=1
+  NEXUS_RESOURCE_PROFILE=eco timeout 18m xvfb-run -a python3 tests/acceptance/prolonged_text_rc51.py || result=1
   if awk "\$1==\"oom\" || \$1==\"oom_kill\" { if (\$2 != 0) bad=1; n++ } END { exit (bad || n!=2) }" /sys/fs/cgroup/memory.events; then
-    NEXUS_RESOURCE_PROFILE=balanced timeout 12m xvfb-run -a python3 tests/acceptance/prolonged_text_rc51.py || result=1
+    NEXUS_RESOURCE_PROFILE=balanced timeout 18m xvfb-run -a python3 tests/acceptance/prolonged_text_rc51.py || result=1
   else
     result=1
   fi

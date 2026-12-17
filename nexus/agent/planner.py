@@ -100,7 +100,11 @@ def _conversation_only(prompt: str) -> bool:
                  r"instalar|liste|listar|edite|editar|converta|converter|"
                  r"gere|gerar|transforme|transformar)\b", current):
         return False
-    if current.endswith("?") and re.match(r"^(?:e |mas |isso |então |entao )", current):
+    if re.match(r"^(?:pode|poderia|consegue) (?:me )?(?:explicar|resumir|detalhar|dar um exemplo)\b", current):
+        return True
+    if current.endswith("?") and re.match(
+        r"^(?:e|mas|isso|então|entao|o|a|os|as|um|uma|é|existe|existem)\s+", current
+    ):
         return True
     return bool(re.match(r"^(?:o que|que |quem|qual|quais|quando|onde|como|"
                          r"quant[oa]s?|calcule|explique|me explique|defina|responda|"

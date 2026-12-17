@@ -256,6 +256,7 @@ def test_long_revision_is_not_silently_truncated(tmp_path):
 
 @pytest.mark.parametrize("question", [
     "Como criar uma pasta?", "Por que ler livros?", "E no Linux?",
+    "Pode me explicar isso?", "A água conduz eletricidade?", "O DNS guarda arquivos?",
     "Quanto custa uma viagem?", "Nexus, como instalar o Python?",
     "Bom dia!", "Em uma frase, o que é energia?",
 ])

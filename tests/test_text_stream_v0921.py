@@ -119,7 +119,13 @@ def test_transcript_replaces_one_partial_turn_and_discards_it_on_cancel():
         window._show_partial("primeiro segundo")
         assert window.transcript.get("1.0", "end").count("Nexus Core") == 1
         assert "primeiro segundo" in window.transcript.get("1.0", "end")
+        assert not window._commit_preview("texto corrigido")
+        assert window._commit_preview("primeiro segundo")
+        assert window._stream_start is None
+        assert window.transcript.get("1.0", "end").count("primeiro segundo") == 1
+        window._show_partial("rascunho")
         window._append("Sistema", "Aviso posterior", "assistant")
+        assert not window._commit_preview("rascunho")
         window._show_partial("prévia revisada 🐧")
         window._show_partial("prévia revisada 🐧 completa")
         rendered = window.transcript.get("1.0", "end")

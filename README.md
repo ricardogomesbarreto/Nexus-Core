@@ -10,12 +10,25 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código candidato v0.9.21rc52; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc52-722F37">
+  <img alt="Código candidato v0.9.21rc53; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc53-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## RC53 — conversa em computadores com 4 GB
+
+A interface reutiliza a prévia quando ela coincide com a resposta final. Se a resposta mudar ou for cancelada, a interface substitui a prévia. Perguntas como “Pode me explicar isso?” usam o modo de conversa. Quando o último turno ultrapassa o espaço disponível, o CORE preserva um trecho da pergunta e da resposta anteriores e mantém a pergunta atual inteira.
+
+O [ensaio inicial da RC53](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/49175642819) concluiu dez rajadas de cinco perguntas em cada perfil antes dos ajustes de conversa. Os tempos abaixo separam a espera na fila do processamento de cada pergunta.
+
+| Perfil | Concluídas | Mediana de processamento | 95º percentil de processamento | 95º percentil de espera |
+|---|---:|---:|---:|---:|
+| ECO | 50/50 | 4,28 s | 5,07 s | 16,67 s |
+| Equilibrado | 50/50 | 4,25 s | 5,07 s | 14,21 s |
+
+O CORE executa uma inferência por vez. Os testes verificam a ordem, a ocorrência de respostas repetidas e a liberação do modelo. A precisão das 100 respostas abertas requer revisão humana. Para medir a latência e a memória no Ubuntu, siga o [roteiro de sessão física](docs/PHYSICAL_SESSION_REPORT.md). [Notas RC53](docs/RELEASE_NOTES_v0.9.21rc53.md).
 
 ## RC52 — latência de inferência e CPU adaptativa
 
@@ -25,14 +38,15 @@ Candidata em homologação. RC51 [CI 49158158594](https://github.com/ricardogome
 
 Candidata de homologação baseada no SHA aprovado `fc8ce44` da RC48, não na branch RC50 reprovada. A CI [48968385323](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/48968385323) aprovou 2143 testes, 16/16 etapas, zero OOM, medianas completas 7,685/7,856 s, pico 3968004096 bytes. RC48 publicada em 12/12/2026. RC51 limita apenas definições independentes de um conceito a 96 tokens/35 s por chamada, preserva pedidos explícitos curtos (64/30) e detalhados (192/45), sujeitando todos à política física de recursos. Inclui 50 perguntas reais em cinco rajadas de cinco por perfil (25 ECO + 25 Balanced), mede espera e serviço separadamente, valida uma solicitação ativa, ordem, descarregamento, memória anônima e latência. Novo gate obrigatório de 17 etapas, teto de 4 GB mantido. Ainda não aprovado. [Notas RC51](docs/RELEASE_NOTES_v0.9.21rc51.md).
 
-## Conversa e estabilidade em 12/12/2026
+## Limites por pergunta
 
-A linha RC48 continua em homologação. Perguntas como “Como criar uma pasta?” recebem uma explicação em texto. Para pedir a ação, use “Crie uma pasta chamada Estudos”. A fila aceita perguntas de acompanhamento como “E no Linux?”.
+Perguntas como “Como criar uma pasta?” recebem uma explicação em texto. Para pedir a ação, use “Crie uma pasta chamada Estudos”. A fila aceita perguntas de acompanhamento como “E no Linux?”.
 
 | Pedido | Tratamento |
 |---|---|
 | Quanto é 17 × 6? | Cálculo local sem carregar o modelo. Aceita dois inteiros de até 12 dígitos em soma, subtração ou multiplicação. |
 | Explique DNS em uma frase. | Até 64 tokens e 30 s por chamada ao modelo. |
+| O que é fotossíntese? | Definição simples, até 96 tokens e 35 s por chamada. |
 | Explique DNS com exemplos. | Até 192 tokens e 45 s por chamada, com redução conforme a memória disponível. |
 
 Para perguntas curtas sobre Git, GitHub, GitLab e DNS, o CORE inclui um glossário local na instrução do modelo. A seleção considera somente a pergunta atual. O modelo ainda gera a resposta e pode errar. A [execução de 12/12](https://github.com/ricardogomesbarreto/Nexus-Core/actions/runs/48964573334) mostrou confusão entre tags e rótulos apesar dos bons tempos. O teste de precisão agora exige a relação entre tag e commit e rejeita respostas truncadas.
@@ -65,12 +79,12 @@ Candidata baseada na RC44, ainda não publicada. A [CI da RC44](https://github.c
 
 Corrige leitura de cgroup ilimitado, mantém reserva de 512 MiB, valida admissão também no modo normal e usa `qwen3:0.6b` já instalado quando o modelo padrão não cabe. O modelo explicitamente escolhido é preservado; `NEXUS_TEXT_MODEL_FALLBACK=1` permite alternativa para o padrão explicitamente escolhido, `0` desativa. Sem download em tempo de conversa e sem fallback de propostas JSON de ferramentas. Instale o leve uma vez com `ollama pull qwen3:0.6b` após iniciar os serviços. Integra a migração segura de versões dev/rc e diagnóstico de encerramento. Candidata em validação; não equivale a release estável nem garante inferência com RAM esgotada. [Notas](docs/RELEASE_NOTES_v0.9.21rc44.md).
 
-## Estado revisado — 12/12/2026
+## Estado revisado — 16/12/2026
 
 | Referência | Estado confirmado no GitHub |
 |---|---|
-| Pacote da `main` | **`0.9.21rc48`**, conforme [pyproject.toml](pyproject.toml), merge [#175](https://github.com/ricardogomesbarreto/Nexus-Core/pull/175); CI pós-merge obrigatória |
-| Distribuição | [Releases publicadas](https://github.com/ricardogomesbarreto/Nexus-Core/releases); RC48 preparada para publicação automática após CI de push no SHA exato da main |
+| Pacote da `main` | **`0.9.21rc53`**, conforme [pyproject.toml](pyproject.toml) |
+| Distribuição | [Candidatas publicadas](https://github.com/ricardogomesbarreto/Nexus-Core/releases) após aprovação da CI na main |
 | Última release estável publicada | [`v0.7.2`](https://github.com/ricardogomesbarreto/Nexus-Core/releases/tag/v0.7.2); 0.9.21 ainda candidata |
 | Plataforma e banco | Desktop Linux, Python 3.12+, PostgreSQL local; Ollama e voz conforme modelos/componentes instalados |
 | Homologação física | Continua acompanhada na [issue #128](https://github.com/ricardogomesbarreto/Nexus-Core/issues/128) |

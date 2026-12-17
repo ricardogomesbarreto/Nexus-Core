@@ -965,6 +965,19 @@ class DesktopWindow:
         self.transcript.configure(state="disabled")
         self.transcript.see("end")
 
+    def _commit_preview(self, answer: str) -> bool:
+        """Keep an exact final preview without deleting and redrawing the turn."""
+        if self._stream_start is None or self._displayed_preview != answer:
+            return False
+        if not self.transcript.compare("preview_end", "==", "end-1c"):
+            return False
+        if self.transcript.count("1.0", "end-1c", "chars")[0] > self.MAX_VISIBLE_TRANSCRIPT_CHARS:
+            return False
+        self.transcript.mark_unset(self._stream_start, "preview_end")
+        self._stream_start = None
+        self._displayed_preview = ""
+        return True
+
     def _clear_partial(self) -> None:
         if self._stream_start is not None:
             self.transcript.configure(state="normal")
@@ -2254,7 +2267,9 @@ class DesktopWindow:
                     tool_result = reply.outcome.tool_result
                     live_event("ferramenta", "concluido" if tool_result.success else "falhou",
                                tool=tool_result.tool_name)
-                self._clear_partial()
+                committed = not cancelled and reply.outcome.success and self._commit_preview(reply.text)
+                if not committed:
+                    self._clear_partial()
                 # A final reply is authoritative; discard any queued snapshot
                 # of that turn before a new request may start.
                 try:
@@ -2268,7 +2283,8 @@ class DesktopWindow:
                     self.status.configure(text="Solicitação cancelada")
                     self._start_listening()
                 else:
-                    self._append("Nexus Core", reply.text, "assistant")
+                    if not committed:
+                        self._append("Nexus Core", reply.text, "assistant")
                     if reply.outcome.tool_result is not None:
                         self._remember_created_image(reply.outcome.tool_result)
                     self.status.configure(
