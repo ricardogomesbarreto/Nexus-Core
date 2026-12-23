@@ -260,20 +260,31 @@ class OllamaProvider:
                         raise
                     if is_cancelled and is_cancelled():
                         raise ModelProviderError("Solicitação cancelada.") from primary_error
-                    try:
-                        lease = self._compact_keep_alive(
-                            budget, streaming=False, is_cancelled=is_cancelled,
-                            model=self.fallback_model,
-                        )
-                    except ModelProviderResourceError:
+                    candidates = (self.fallback_model,)
+                    if self.fallback_model == "qwen2.5:1.5b":
+                        candidates += ("qwen3:0.6b",)
+                    for candidate in candidates:
+                        if candidate == self.model:
+                            continue
+                        if is_cancelled and is_cancelled():
+                            raise ModelProviderError("Solicitação cancelada.") from primary_error
+                        try:
+                            lease = self._compact_keep_alive(
+                                budget, streaming=False, is_cancelled=is_cancelled,
+                                model=candidate,
+                            )
+                        except ModelProviderResourceError:
+                            continue
+                        payload["model"] = candidate
+                        break
+                    else:
                         raise primary_error
-                    payload["model"] = self.fallback_model
                     # Keep the fallback bounded even when normal mode was chosen.
                     budget = replace(budget, mode="eco", num_thread=min(budget.num_thread, 2),
                                      text_context=min(budget.text_context, 768),
                                      text_predict=min(budget.text_predict, 128))
                     logging.getLogger("nexus.models").info(
-                        "Modelo de texto leve selecionado por memória: %s", self.fallback_model)
+                        "Modelo de texto leve selecionado por memória: %s", payload["model"])
                 payload["keep_alive"] = lease
             else:
                 if budget.text_memory_low():
