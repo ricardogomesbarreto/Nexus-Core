@@ -334,6 +334,25 @@ class OllamaProvider:
             reference = _technical_context(turns[-1]["content"])
             if reference:
                 messages[0]["content"] += "\nUse estes conceitos técnicos: " + reference
+        if (messages and request.concise_if_compact and not request.json_mode
+                and not request.writing_context):
+            question = turns[-1]["content"]
+            if re.search(r"\b(?:resuma|resumir|sintetize|sintetizar)\b", question, re.I) and re.search(
+                    r"\b(?:anterior|última|ultima)\b", question, re.I):
+                previous = next((turn["content"] for turn in reversed(turns[:-1])
+                                 if turn["role"] == "assistant"), None)
+                if previous:
+                    messages[0]["content"] += (
+                        "\nResuma somente a última mensagem do assistente no histórico. "
+                        "Não repita a solicitação do usuário nem misture assuntos anteriores."
+                    )
+                    # Keep only the most recent complete exchange for this explicit reference.
+                    turns = turns[-3:]
+                else:
+                    messages[0]["content"] += (
+                        "\nNão há resposta anterior disponível no contexto. "
+                        "Informe essa limitação sem inventar conteúdo."
+                    )
         messages.extend(turns)
         try:
             if on_partial is None:
