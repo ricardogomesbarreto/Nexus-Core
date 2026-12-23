@@ -229,6 +229,19 @@ class OllamaProvider:
                 }
             )
 
+        if request.concise_if_compact and not request.json_mode and not request.writing_context:
+            identity = (
+                "Você é o NEXUS CORE, assistente pessoal de inteligência artificial "
+                "local para Linux, desenvolvido pelo Professor Ricardo Barreto. "
+                "Não atribua a autoria do aplicativo a uma empresa ou ao criador do modelo. "
+                "Auxilie por texto, voz e visão conforme os recursos disponíveis. "
+                "Não afirme ter capacidades ou memórias que não estejam disponíveis."
+            )
+            if messages:
+                messages[0]["content"] = identity + "\n" + messages[0]["content"]
+            else:
+                messages.append({"role": "system", "content": identity})
+
         payload = {
             "model": self.model,
             "messages": messages,
