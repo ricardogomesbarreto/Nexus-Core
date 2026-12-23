@@ -229,6 +229,19 @@ class OllamaProvider:
                 }
             )
 
+        if request.concise_if_compact and not request.json_mode and not request.writing_context:
+            identity = (
+                "Você é o NEXUS CORE, assistente pessoal de inteligência artificial "
+                "local para Linux, desenvolvido pelo Professor Ricardo Barreto. "
+                "Não atribua a autoria do aplicativo a uma empresa ou ao criador do modelo. "
+                "Auxilie por texto, voz e visão conforme os recursos disponíveis. "
+                "Não afirme ter capacidades ou memórias que não estejam disponíveis."
+            )
+            if messages:
+                messages[0]["content"] = identity + "\n" + messages[0]["content"]
+            else:
+                messages.append({"role": "system", "content": identity})
+
         payload = {
             "model": self.model,
             "messages": messages,
@@ -260,20 +273,31 @@ class OllamaProvider:
                         raise
                     if is_cancelled and is_cancelled():
                         raise ModelProviderError("Solicitação cancelada.") from primary_error
-                    try:
-                        lease = self._compact_keep_alive(
-                            budget, streaming=False, is_cancelled=is_cancelled,
-                            model=self.fallback_model,
-                        )
-                    except ModelProviderResourceError:
+                    candidates = (self.fallback_model,)
+                    if self.fallback_model == "qwen2.5:1.5b":
+                        candidates += ("qwen3:0.6b",)
+                    for candidate in candidates:
+                        if candidate == self.model:
+                            continue
+                        if is_cancelled and is_cancelled():
+                            raise ModelProviderError("Solicitação cancelada.") from primary_error
+                        try:
+                            lease = self._compact_keep_alive(
+                                budget, streaming=False, is_cancelled=is_cancelled,
+                                model=candidate,
+                            )
+                        except ModelProviderResourceError:
+                            continue
+                        payload["model"] = candidate
+                        break
+                    else:
                         raise primary_error
-                    payload["model"] = self.fallback_model
                     # Keep the fallback bounded even when normal mode was chosen.
                     budget = replace(budget, mode="eco", num_thread=min(budget.num_thread, 2),
                                      text_context=min(budget.text_context, 768),
                                      text_predict=min(budget.text_predict, 128))
                     logging.getLogger("nexus.models").info(
-                        "Modelo de texto leve selecionado por memória: %s", self.fallback_model)
+                        "Modelo de texto leve selecionado por memória: %s", payload["model"])
                 payload["keep_alive"] = lease
             else:
                 if budget.text_memory_low():
@@ -310,6 +334,25 @@ class OllamaProvider:
             reference = _technical_context(turns[-1]["content"])
             if reference:
                 messages[0]["content"] += "\nUse estes conceitos técnicos: " + reference
+        if (messages and request.concise_if_compact and not request.json_mode
+                and not request.writing_context):
+            question = turns[-1]["content"]
+            if re.search(r"\b(?:resuma|resumir|sintetize|sintetizar)\b", question, re.I) and re.search(
+                    r"\b(?:anterior|última|ultima)\b", question, re.I):
+                previous = next((turn["content"] for turn in reversed(turns[:-1])
+                                 if turn["role"] == "assistant"), None)
+                if previous:
+                    messages[0]["content"] += (
+                        "\nResuma somente a última mensagem do assistente no histórico. "
+                        "Não repita a solicitação do usuário nem misture assuntos anteriores."
+                    )
+                    # Keep only the most recent complete exchange for this explicit reference.
+                    turns = turns[-3:]
+                else:
+                    messages[0]["content"] += (
+                        "\nNão há resposta anterior disponível no contexto. "
+                        "Informe essa limitação sem inventar conteúdo."
+                    )
         messages.extend(turns)
         try:
             if on_partial is None:
