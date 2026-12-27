@@ -1,10 +1,13 @@
 """Real text turns in a disposable Tk, PostgreSQL and Ollama session."""
+import gc
 import json
 import time
 import statistics
 from urllib.request import urlopen
 import tkinter as tk
 from pathlib import Path
+
+from ui_tick_probe import UiTickProbe
 
 from nexus.desktop.confirmation import DesktopConfirmation
 from nexus.desktop.window import DesktopWindow, create_desktop_root
@@ -22,6 +25,9 @@ def main():
     assert root._nexus_icon_ref.height() == 96
     confirmation = DesktopConfirmation()
     app = build_application(confirmation_handler=confirmation)
+    timing = UiTickProbe()
+    gc_callback = timing.on_gc
+    gc.callbacks.append(gc_callback)
     try:
         app.initialize()
         window = DesktopWindow(root, app, confirmation, startup_voice=False)
@@ -58,6 +64,7 @@ def main():
             history = list(window.session.history)
             window.input.insert("1.0", prompt)
             start = time.monotonic()
+            timing.begin(start)
             cpu_start = cpu_seconds()
             window._send()
             assert window._busy
@@ -73,6 +80,7 @@ def main():
                 max_update = max(max_update, now - update_start)
                 max_tick = max(max_tick, now - last)
                 last = now
+                timing.sample(update_start, now)
                 if first is None and window._stream_start is not None:
                     first = now - start
                     if i in cancelled_turns:
@@ -89,6 +97,8 @@ def main():
             print(f"turn={i+1} first_visible_s={first} total_s={now-start:.3f} "
                   f"max_ui_tick_s={max_tick:.3f} max_root_update_s={max_update:.3f} "
                   f"send_seconds={send_seconds:.3f} cpu_s={cpu_seconds()-cpu_start:.3f} warm={warm}", flush=True)
+            print(json.dumps({"benchmark": "ui_tick_breakdown", "turn": i + 1,
+                              **timing.report()}), flush=True)
             ui_ticks.append(max_tick)
             if i not in cancelled_turns:
                 completed_metrics.append((first, now-start))
@@ -119,6 +129,7 @@ def main():
             time.sleep(0.02)
         assert closed, "Desktop did not shut down"
     finally:
+        gc.callbacks.remove(gc_callback)
         confirmation.close()
         app.shutdown()
 

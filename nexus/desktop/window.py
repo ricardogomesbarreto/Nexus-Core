@@ -2016,6 +2016,18 @@ class DesktopWindow:
             except (AttributeError, RuntimeError):
                 self._set_network_status("unknown")
 
+    def _render_stream_preview(self) -> None:
+        """Render at most one preview, unless a final reply is already ready."""
+        # A concurrent final reply arriving after this check is still handled
+        # by the normal final-reply loop.
+        if not self._replies.empty():
+            return
+        try:
+            partial_text = self._stream_text.get_nowait()
+        except Empty:
+            return
+        self._show_partial(partial_text)
+
     def _poll(self) -> None:
         self._refresh_network_status()
         self._refresh_activity_badge()
@@ -2244,14 +2256,7 @@ class DesktopWindow:
                             )
                         else:
                             live_event("teste", "falhou", source="voz")
-        # The producer keeps only the latest cumulative snapshot. Consume at
-        # most one per Tk tick so a fast producer cannot starve other events.
-        try:
-            partial_text = self._stream_text.get_nowait()
-        except Empty:
-            pass
-        else:
-            self._show_partial(partial_text)
+        self._render_stream_preview()
         while True:
             try:
                 reply = self._replies.get_nowait()
