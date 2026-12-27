@@ -966,11 +966,18 @@ class DesktopWindow:
         self.transcript.see("end")
 
     def _commit_preview(self, answer: str) -> bool:
-        """Keep an exact final preview without deleting and redrawing the turn."""
-        if self._stream_start is None or self._displayed_preview != answer:
+        """Reuse a matching snapshot and insert only a missing final suffix."""
+        if self._stream_start is None or not answer.startswith(self._displayed_preview):
             return False
         if not self.transcript.compare("preview_end", "==", "end-1c"):
             return False
+        if answer != self._displayed_preview:
+            if len(answer) > self.MAX_VISIBLE_TRANSCRIPT_CHARS:
+                return False
+            self._show_partial(answer)
+            if self._displayed_preview != answer:
+                return False
+        # Ask Tk for the final count, including non-BMP characters and earlier turns.
         if self.transcript.count("1.0", "end-1c", "chars")[0] > self.MAX_VISIBLE_TRANSCRIPT_CHARS:
             return False
         self.transcript.mark_unset(self._stream_start, "preview_end")
@@ -2272,7 +2279,9 @@ class DesktopWindow:
                     tool_result = reply.outcome.tool_result
                     live_event("ferramenta", "concluido" if tool_result.success else "falhou",
                                tool=tool_result.tool_name)
-                committed = not cancelled and reply.outcome.success and self._commit_preview(reply.text)
+                committed = (not cancelled and reply.outcome.success
+                             and reply.outcome.error_code != "CANCELLED"
+                             and self._commit_preview(reply.text))
                 if not committed:
                     self._clear_partial()
                 # A final reply is authoritative; discard any queued snapshot
