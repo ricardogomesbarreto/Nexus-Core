@@ -1,4 +1,5 @@
 import math
+from nexus.models.conversation_identity import GUIDE, identity_answer, previous_summary
 import json
 import re
 import logging
@@ -60,6 +61,8 @@ def _technical_context(question: str) -> str:
     terms = set(re.findall(r"\w+", question.casefold()))
     if terms & {"git", "github", "gitlab"}:
         glossary = (
+            ({"git"}, "Git é um sistema distribuído de controle de versão que funciona localmente."),
+            ({"github"}, "GitHub hospeda repositórios Git públicos e privados e oferece ferramentas de colaboração."),
             ({"issue", "issues"}, "Issue: registro de problema, tarefa ou melhoria."),
             ({"tag", "tags"}, "Tag Git: referência que identifica um commit, geralmente para marcar uma versão."),
             ({"label", "labels"}, "Label: rótulo para classificar issues e pull requests."),
@@ -99,7 +102,8 @@ def _conversation_messages(request, context_limit):
     # Conservative character budget for history, not exact token accounting.
     remaining = max(0, min(1200, context_limit - 384 - len(question)))
     messages = []
-    for turn in reversed(history[-2:]):
+    recent = history[-1:] if previous_summary(question) else history[-2:]
+    for turn in reversed(recent):
         if not isinstance(turn, dict):
             continue
         user, assistant = turn.get("usuario"), turn.get("assistente")
@@ -229,6 +233,22 @@ class OllamaProvider:
                 }
             )
 
+        if request.concise_if_compact and not request.json_mode and not request.writing_context:
+            question = _conversation_messages(request, 0)[-1]["content"]
+            answer = identity_answer(question)
+            if previous_summary(question) and len(_conversation_messages(request, request.context_length)) == 1:
+                answer = "Não encontrei uma resposta anterior nesta conversa. Pode enviar o texto para eu resumir?"
+            if answer:
+                if is_cancelled and is_cancelled():
+                    raise ModelProviderError("Solicitação cancelada.")
+                return ModelResponse(content=answer, model="nexus-local", done=True,
+                                     prompt_tokens=0, output_tokens=0)
+            identity = GUIDE
+            if messages:
+                messages[0]["content"] = messages[0]["content"] + "\n" + identity
+            else:
+                messages.append({"role": "system", "content": identity})
+
         payload = {
             "model": self.model,
             "messages": messages,
@@ -260,20 +280,31 @@ class OllamaProvider:
                         raise
                     if is_cancelled and is_cancelled():
                         raise ModelProviderError("Solicitação cancelada.") from primary_error
-                    try:
-                        lease = self._compact_keep_alive(
-                            budget, streaming=False, is_cancelled=is_cancelled,
-                            model=self.fallback_model,
-                        )
-                    except ModelProviderResourceError:
+                    candidates = (self.fallback_model,)
+                    if self.fallback_model == "qwen2.5:1.5b":
+                        candidates += ("qwen3:0.6b",)
+                    for candidate in candidates:
+                        if candidate == self.model:
+                            continue
+                        if is_cancelled and is_cancelled():
+                            raise ModelProviderError("Solicitação cancelada.") from primary_error
+                        try:
+                            lease = self._compact_keep_alive(
+                                budget, streaming=False, is_cancelled=is_cancelled,
+                                model=candidate,
+                            )
+                        except ModelProviderResourceError:
+                            continue
+                        payload["model"] = candidate
+                        break
+                    else:
                         raise primary_error
-                    payload["model"] = self.fallback_model
                     # Keep the fallback bounded even when normal mode was chosen.
                     budget = replace(budget, mode="eco", num_thread=min(budget.num_thread, 2),
                                      text_context=min(budget.text_context, 768),
                                      text_predict=min(budget.text_predict, 128))
                     logging.getLogger("nexus.models").info(
-                        "Modelo de texto leve selecionado por memória: %s", self.fallback_model)
+                        "Modelo de texto leve selecionado por memória: %s", payload["model"])
                 payload["keep_alive"] = lease
             else:
                 if budget.text_memory_low():
@@ -310,6 +341,14 @@ class OllamaProvider:
             reference = _technical_context(turns[-1]["content"])
             if reference:
                 messages[0]["content"] += "\nUse estes conceitos técnicos: " + reference
+        if (messages and request.concise_if_compact and not request.json_mode
+                and not request.writing_context):
+            question = turns[-1]["content"]
+            if previous_summary(question):
+                if len(turns) == 1:
+                    messages[0]["content"] += "\nInforme que a resposta anterior não coube no contexto."
+                else:
+                    messages[0]["content"] += "\nResuma somente a última resposta do assistente, sem repetir o pedido."
         messages.extend(turns)
         try:
             if on_partial is None:

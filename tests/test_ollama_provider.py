@@ -271,4 +271,5 @@ def test_glossary_grounds_only_current_question(question, expected, excluded):
     if expected:
         assert expected in messages[0]["content"]
     else:
-        assert messages[0]["content"] == "Responda."
+        from nexus.models.conversation_identity import GUIDE
+        assert messages[0]["content"] == "Responda.\n" + GUIDE

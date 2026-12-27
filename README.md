@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código candidato v0.9.21rc53; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc53-722F37">
+  <img alt="Código candidato v0.9.21rc54; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc54-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## RC54 em homologação
+
+A [v0.9.21rc54](docs/RELEASE_NOTES_v0.9.21rc54.md) ajusta a seleção de modelos e o uso do contexto imediato. A validação em computador com 4 GB de RAM continua pendente.
 
 ## RC53 — conversa em computadores com 4 GB
 
@@ -28,7 +32,7 @@ O [ensaio inicial da RC53](https://github.com/ricardogomesbarreto/Nexus-Core/act
 | ECO | 50/50 | 4,28 s | 5,07 s | 16,67 s |
 | Equilibrado | 50/50 | 4,25 s | 5,07 s | 14,21 s |
 
-O CORE executa uma inferência por vez. Os testes verificam a ordem, a ocorrência de respostas repetidas e a liberação do modelo. A precisão das 100 respostas abertas requer revisão humana. Para medir a latência e a memória no Ubuntu, siga o [roteiro de sessão física](docs/PHYSICAL_SESSION_REPORT.md). [Notas RC53](docs/RELEASE_NOTES_v0.9.21rc53.md).
+O CORE executa uma inferência por vez. Os testes verificam a ordem, a ocorrência de respostas repetidas e a liberação do modelo. A precisão das 100 respostas abertas requer revisão humana. Para medir a latência e a memória no Ubuntu, siga o [roteiro de sessão física](docs/PHYSICAL_SESSION_REPORT.md). [Notas RC53](docs/RELEASE_NOTES_v0.9.21rc54.md).
 
 ## RC52 — latência de inferência e CPU adaptativa
 
