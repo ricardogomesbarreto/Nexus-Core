@@ -61,6 +61,8 @@ def _technical_context(question: str) -> str:
     terms = set(re.findall(r"\w+", question.casefold()))
     if terms & {"git", "github", "gitlab"}:
         glossary = (
+            ({"git"}, "Git é um sistema distribuído de controle de versão que funciona localmente."),
+            ({"github"}, "GitHub hospeda repositórios Git públicos e privados e oferece ferramentas de colaboração."),
             ({"issue", "issues"}, "Issue: registro de problema, tarefa ou melhoria."),
             ({"tag", "tags"}, "Tag Git: referência que identifica um commit, geralmente para marcar uma versão."),
             ({"label", "labels"}, "Label: rótulo para classificar issues e pull requests."),
@@ -243,7 +245,7 @@ class OllamaProvider:
                                      prompt_tokens=0, output_tokens=0)
             identity = GUIDE
             if messages:
-                messages[0]["content"] = identity + "\n" + messages[0]["content"]
+                messages[0]["content"] = messages[0]["content"] + "\n" + identity
             else:
                 messages.append({"role": "system", "content": identity})
 

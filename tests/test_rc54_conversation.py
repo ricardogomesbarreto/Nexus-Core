@@ -55,3 +55,15 @@ class ConversationTests(unittest.TestCase):
         for options in (dict(json_mode=True), dict(writing_context=True)):
             self.provider.generate(self.request("Quem é você?", **options))
         self.assertEqual(self.transport.chat.call_count, 2)
+
+    def test_comparison_uses_current_terms_in_either_order(self):
+        for question in ("Compare Git e GitHub.", "Qual a diferença entre GitHub e Git?"):
+            self.provider.generate(self.request(question, system_prompt="Regra original."))
+            messages = self.transport.chat.call_args.kwargs["payload"]["messages"]
+            rule = messages[0]["content"]
+            self.assertTrue(rule.startswith("Regra original."))
+            self.assertIn("Professor Ricardo Barreto", rule)
+            self.assertIn("sistema distribuído", rule)
+            self.assertIn("públicos e privados", rule)
+            self.assertNotIn("PostgreSQL", rule)
+            self.assertEqual(messages[-1]["content"], question)
