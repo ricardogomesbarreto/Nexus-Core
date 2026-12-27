@@ -25,3 +25,9 @@ PYTHONPATH=. python3 tests/acceptance/collect_semantic_review.py > amostras-loca
 ```
 
 As amostras são locais, contêm só as perguntas públicas fixas e não acessam históricos, transcrições ou dados do usuário. O cliente rejeita destinos não locais e redirecionamentos, ignora proxies e não envia o relatório. Examine respostas e truncamentos antes de preencher `avaliacoes.json`; tempos medidos da chamada do provedor não aprovam latência da interface nem certificam a RAM física. Se o Ollama não estiver ativo ou não houver modelo local, o coletor falha sem produzir amostras. Não publique as respostas brutas.
+
+## Separação de resultados a partir da RC55
+
+Mantenha duas avaliações independentes, uma para o desktop e outra para a coleta direta do provedor. O desktop pode responder localmente sem chamar o modelo. Uma resposta correta nesse caminho não demonstra melhora dos pesos ou do raciocínio do modelo. Não atribua notas com base apenas na passagem dos testes automatizados.
+
+Repita as comparações com nomes e números diferentes, com empate e ordem invertida. Teste frases entre aspas com espaços repetidos e verbos imperativos. Confira se instruções sobre agendamento não produzem confirmações falsas. Inclua exemplos de negação e redação para identificar bloqueios indevidos.

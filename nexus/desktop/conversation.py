@@ -113,7 +113,7 @@ class ChatSession:
                         and "on_partial" in signature(self.agent.run).parameters else {})
             local_reply = None if advisory_only else local_conversation_answer(message)
             if local_reply is not None:
-                # Read-only time/date never invoke the model or a system tool.
+                # Local answers never invoke the model or a system tool.
                 outcome = AgentOutcome(True, content=local_reply)
             elif advisory_only:
                 # Independent hard authorization gate: even if the model proposes
