@@ -93,7 +93,8 @@ class LocalVision:
         return model
 
     @classmethod
-    def _normalize_image(cls, data: bytes, *, max_edge: int | None = None) -> bytes:
+    def _normalize_image(cls, data: bytes, *, max_edge: int | None = None,
+                         portal_capture: bool = False) -> bytes:
         if not data or len(data) > cls.MAX_INPUT_BYTES:
             raise VisionInputError("Imagem vazia ou maior que 6 MiB.")
         try:
@@ -125,7 +126,18 @@ class LocalVision:
                             (edge, edge),
                             Image.Resampling.LANCZOS,
                         )
-                    normalized = oriented.convert("RGB")
+                    if portal_capture:
+                        # Discard invisible RGB data before OCR or inference.
+                        rgba = oriented.convert("RGBA")
+                        normalized = Image.new("RGB", oriented.size)
+                        normalized.paste(rgba, mask=rgba.getchannel("A"))
+                        if normalized.getbbox() is None:
+                            raise VisionError(
+                                "O portal retornou uma captura preta ou transparente. "
+                                "Deixe o conteúdo visível e selecione novamente no diálogo do sistema."
+                            )
+                    else:
+                        normalized = oriented.convert("RGB")
                     buffer = io.BytesIO()
                     normalized.save(buffer, format="PNG", optimize=True)
                     image = buffer.getvalue()
@@ -218,7 +230,8 @@ class LocalVision:
             # capability, with a bounded read and the normal image sanitizer.
             with selected.open("rb") as stream:
                 data = stream.read(self.MAX_INPUT_BYTES + 1)
-            return self._normalize_image(data, max_edge=self.MODEL_IMAGE_EDGE)
+            return self._normalize_image(data, max_edge=self.MODEL_IMAGE_EDGE,
+                                         portal_capture=True)
         except PortalError as exc:
             raise VisionError(str(exc)) from exc
         except OSError as exc:

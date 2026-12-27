@@ -53,13 +53,21 @@ def test_live_stream_keeps_only_latest_frame_and_stops(monkeypatch):
         assert "/dev/video10" in commands[0]
         assert "pipe:1" in commands[0]
         assert "fps=2,scale=480:-2" in commands[0]
+        from PIL import Image
+
+        def jpeg(color):
+            output = io.BytesIO()
+            Image.new("RGB", (32, 24), color).save(output, format="JPEG")
+            return output.getvalue()
+
+        first, last = jpeg("blue"), jpeg("white")
         os.write(write_fd, b"junk\xff")
         time.sleep(0.05)
-        os.write(write_fd, b"\xd8first\xff\xd9\xff\xd8last\xff\xd9")
+        os.write(write_fd, b"\xd8broken\xff\xd9" + jpeg("black") + first + last)
         deadline = time.monotonic() + 2
         while stream.latest()[0] < 2 and time.monotonic() < deadline:
             time.sleep(0.01)
-        assert stream.latest() == (2, b"\xff\xd8last\xff\xd9", None)
+        assert stream.latest() == (2, last, None)
     finally:
         stream.stop()
         os.close(write_fd)

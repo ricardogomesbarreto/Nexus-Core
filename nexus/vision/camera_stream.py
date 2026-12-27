@@ -64,13 +64,16 @@ class CameraStream:
     def _read_frames(self) -> None:
         process = self._process
         buffer = bytearray()
+        startup_error = None
         frame_deadline = monotonic() + 12
         try:
             fd = process.stdout.fileno()
             while not self._stop.is_set():
                 if monotonic() > frame_deadline:
                     with self._lock:
-                        self._error = "A câmera não enviou quadros por 12 segundos. Confira o dispositivo."
+                        self._error = startup_error or (
+                            "A câmera não enviou quadros por 12 segundos. Confira o dispositivo."
+                        )
                     break
                 readable, _, _ = select.select([fd], [], [], 0.25)
                 if not readable:
@@ -99,6 +102,24 @@ class CameraStream:
                     frame = bytes(buffer[:end + 2])
                     del buffer[:end + 2]
                     if len(frame) <= self.MAX_FRAME_BYTES:
+                        # Check exposure off the Tk thread, only during startup.
+                        # Rejected frames never renew the startup deadline.
+                        if not self._sequence:
+                            try:
+                                if LocalVision._camera_frame_is_dark(frame):
+                                    startup_error = (
+                                        "A câmera enviou uma imagem preta. Confira a tampa "
+                                        "de privacidade e a iluminação."
+                                    )
+                                    continue
+                            except (OSError, ValueError):
+                                startup_error = "A câmera enviou uma imagem incompleta. Tente novamente."
+                                continue
+                            except ImportError:
+                                with self._lock:
+                                    self._error = "Instale Pillow para exibir a câmera."
+                                return
+                            startup_error = None
                         with self._lock:
                             # stop() may return while this worker is still
                             # unwinding. Never publish a private frame then.
