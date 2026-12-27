@@ -67,6 +67,7 @@ def main():
             timing.begin(start)
             cpu_start = cpu_seconds()
             window._send()
+            timing.sent()
             assert window._busy
             first = None
             max_tick = 0.0

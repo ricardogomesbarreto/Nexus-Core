@@ -10,12 +10,18 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código candidato v0.9.21rc53; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc53-722F37">
+  <img alt="Código candidato v0.9.21rc54; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc54-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## RC54 — resposta final e medição da interface
+
+A candidata acrescenta somente a parte que falta quando a resposta final continua a prévia visível. A medição do desktop separa a coleta de memória durante o envio das demais atualizações. Continuam pendentes a repetição em 4 GB, a revisão das respostas em português e os testes com dispositivos físicos.
+
+Consulte as [notas e o roteiro proposto até a versão estável](docs/RELEASE_NOTES_v0.9.21rc54.md).
 
 ## RC53 — conversa em computadores com 4 GB
 
@@ -83,7 +89,7 @@ Corrige leitura de cgroup ilimitado, mantém reserva de 512 MiB, valida admissã
 
 | Referência | Estado confirmado no GitHub |
 |---|---|
-| Pacote da `main` | **`0.9.21rc53`**, conforme [pyproject.toml](pyproject.toml) |
+| Pacote desta candidata | **`0.9.21rc54`**, conforme [pyproject.toml](pyproject.toml) |
 | Distribuição | [Candidatas publicadas](https://github.com/ricardogomesbarreto/Nexus-Core/releases) após aprovação da CI na main |
 | Última release estável publicada | [`v0.7.2`](https://github.com/ricardogomesbarreto/Nexus-Core/releases/tag/v0.7.2); 0.9.21 ainda candidata |
 | Plataforma e banco | Desktop Linux, Python 3.12+, PostgreSQL local; Ollama e voz conforme modelos/componentes instalados |

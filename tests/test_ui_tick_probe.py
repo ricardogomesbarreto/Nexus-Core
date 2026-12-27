@@ -19,7 +19,7 @@ class UiTickProbeTests(unittest.TestCase):
         self.cpu = .031
         self.probe.sample(.074, .083)
         self.assertEqual(self.probe.report(), {"tick_ms": 58, "before_tk_ms": 21,
-            "tk_update_ms": 37, "ui_thread_cpu_ms": 19, "ui_gc_wall_ms": 11})
+            "tk_update_ms": 37, "ui_thread_cpu_ms": 19, "ui_gc_wall_ms": 11, "send_gc_ms": 0})
 
     def test_ignores_worker_collection_and_resets_per_turn(self):
         self.thread = 2
@@ -31,3 +31,19 @@ class UiTickProbeTests(unittest.TestCase):
         self.assertEqual(self.probe.report()["ui_gc_wall_ms"], 0)
         self.probe.begin(.040)
         self.assertEqual(self.probe.report()["tick_ms"], 0)
+
+    def test_send_gc_is_separate_but_send_time_stays_in_first_tick(self):
+        self.probe.on_gc("start", {})
+        self.wall = .012
+        self.probe.on_gc("stop", {})
+        self.probe.sent()
+        self.wall = .014
+        self.probe.on_gc("start", {})
+        self.wall = .018
+        self.probe.on_gc("stop", {})
+        self.probe.sample(.013, .021)
+        self.assertEqual(self.probe.report()["tick_ms"], 21)
+        self.assertEqual(self.probe.report()["send_gc_ms"], 12)
+        self.assertEqual(self.probe.report()["ui_gc_wall_ms"], 4)
+        self.probe.begin(.040)
+        self.assertEqual(self.probe.report()["send_gc_ms"], 0)

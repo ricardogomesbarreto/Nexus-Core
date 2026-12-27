@@ -14,6 +14,8 @@ class UiTickProbe:
         self.begin(clock())
 
     def begin(self, started):
+        self.gc_start = None
+        self.send_gc = 0.0
         self.last = started
         self.last_cpu = self.cpu_clock()
         self.gc_since_sample = 0.0
@@ -28,6 +30,11 @@ class UiTickProbe:
             self.gc_since_sample += self.clock() - self.gc_start
             self.gc_start = None
 
+    def sent(self):
+        """Record the synchronous send separately without resetting the tick clock."""
+        self.send_gc = self.gc_since_sample
+        self.gc_since_sample = 0.0
+
     def sample(self, update_start, now):
         cpu_now = self.cpu_clock()
         elapsed = now - self.last
@@ -40,4 +47,6 @@ class UiTickProbe:
 
     def report(self):
         keys = ("tick_ms", "before_tk_ms", "tk_update_ms", "ui_thread_cpu_ms", "ui_gc_wall_ms")
-        return {key: round(value * 1000, 3) for key, value in zip(keys, self.peak)}
+        metrics = {key: round(value * 1000, 3) for key, value in zip(keys, self.peak)}
+        metrics["send_gc_ms"] = round(self.send_gc * 1000, 3)
+        return metrics
