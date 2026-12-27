@@ -512,3 +512,35 @@ def test_rc33_cancelled_recognition_does_not_load_model(monkeypatch):
     monkeypatch.setattr(recognizer, "_load_model",
                         lambda: pytest.fail("Vosk carregado após cancelamento"))
     assert recognizer.recognize_continuous(lambda: True) == ""
+
+
+@pytest.mark.parametrize("final", ["", "qual a hora"])
+def test_fragmented_pcm_requires_confirmed_speech(monkeypatch, tmp_path, final):
+    process = FakeProcess(["arecord"])
+    chunks = iter([b"\x00", b"\x00\x00", b"\x70", b"\x00\x00", b""])
+    process.stdout = types.SimpleNamespace(read=lambda size: next(chunks))
+    received = []
+    levels = []
+    clock = [0.0]
+
+    class Decoder:
+        def AcceptWaveform(self, frames):
+            assert len(frames) % 2 == 0
+            received.append(frames)
+            clock[0] += [0.1, 2.6, 0.1][len(received)-1]
+            return False
+
+        def PartialResult(self):
+            return json.dumps({"partial": "abra o navegador"})
+
+        def FinalResult(self):
+            return json.dumps({"text": final})
+
+    monkeypatch.setitem(sys.modules, "vosk", types.SimpleNamespace(
+        Model=lambda path: object(), KaldiRecognizer=lambda model, rate: Decoder()))
+    monkeypatch.setattr(voice_module.shutil, "which", lambda name: "/usr/bin/arecord")
+    monkeypatch.setattr(voice_module.subprocess, "Popen", lambda *a, **k: process)
+    monkeypatch.setattr(voice_module, "monotonic", lambda: clock[0])
+    assert LocalRecognizer(tmp_path).recognize_continuous(on_audio_level=levels.append) == final
+    assert b"".join(received) == b"\x00\x00\x00\x70\x00\x00"
+    assert levels == [0, LocalRecognizer.peak_level(b"\x00\x70")]
