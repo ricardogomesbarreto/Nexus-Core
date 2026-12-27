@@ -390,6 +390,16 @@ class LocalRecognizer(_StoppableProcess):
             last_voice = 0.0
             partial_text = ""
             last_partial_change = 0.0
+            carry = b""
+            peak = 0
+
+            def finish() -> str:
+                # A hypothesis may time the pause, but cannot authorize an action.
+                if cancelled():
+                    return ""
+                text = json.loads(decoder.FinalResult()).get("text", "")
+                return text.strip()[:4000] if isinstance(text, str) and not cancelled() else ""
+
             # PipeWire streams have no fixed end time. Buffered .read(8000)
             # can stall while waiting for exactly 8000 bytes, ignoring pause,
             # timeout or a changed input source. A pollable Linux fd permits
@@ -410,14 +420,9 @@ class LocalRecognizer(_StoppableProcess):
                             # readable bytes after speech. Check the pause
                             # timer even when select() times out.
                             now = monotonic()
-                            if speech_started and now - last_voice >= self.END_OF_SPEECH_SECONDS:
-                                text = json.loads(decoder.FinalResult()).get("text", "")
-                                return (text.strip() if isinstance(text, str) and text.strip()
-                                        else partial_text)[:4000]
-                            if partial_text and now - last_partial_change >= 2.5:
-                                text = json.loads(decoder.FinalResult()).get("text", "")
-                                return (text.strip() if isinstance(text, str) and text.strip()
-                                        else partial_text)[:4000]
+                            if ((speech_started and now - last_voice >= self.END_OF_SPEECH_SECONDS)
+                                    or (partial_text and now - last_partial_change >= 2.5)):
+                                return finish()
                             continue
                         frames = os.read(fd, 4096)
                     except (OSError, ValueError) as exc:
@@ -431,10 +436,18 @@ class LocalRecognizer(_StoppableProcess):
                     frames = process.stdout.read(8000)
                 if not frames:
                     break
+                # Pipe reads can split a signed 16-bit sample.
+                frames = carry + frames
+                boundary = len(frames) & ~1
+                frames, carry = frames[:boundary], frames[boundary:]
+                if not frames:
+                    continue
                 now = monotonic()
                 level = self.peak_level(frames)
+                peak = max(peak, level)
                 if on_audio_level is not None and monotonic() >= next_level:
-                    on_audio_level(level)
+                    on_audio_level(peak)
+                    peak = 0
                     # Refresh the on-screen activity frames ~4 times/second.
                     # Peak feedback is independent of Vosk word recognition.
                     next_level = monotonic() + 0.25
@@ -455,32 +468,17 @@ class LocalRecognizer(_StoppableProcess):
                     if isinstance(partial, str) and partial.strip() and partial != partial_text:
                         partial_text = partial
                         last_partial_change = now
-                # Some microphones and Vosk models never emit an endpoint for
-                # short questions. Flush after a measured pause instead of
-                # leaving the user waiting for the 30 second stream limit.
-                if speech_started and now - last_voice >= self.END_OF_SPEECH_SECONDS:
-                    text = json.loads(decoder.FinalResult()).get("text", "")
-                    if isinstance(text, str) and text.strip():
-                        return text.strip()[:4000]
-                    return partial_text[:4000]
-                # A noisy default input can stay above the peak threshold even
-                # through pauses. A stable recognized partial is still useful.
-                if partial_text and now - last_partial_change >= 2.5:
-                    text = json.loads(decoder.FinalResult()).get("text", "")
-                    return (text.strip() if isinstance(text, str) and text.strip()
-                            else partial_text)[:4000]
-                # A constant noisy input must not occupy the microphone for
-                # thirty seconds when Vosk has no partial transcription.
-                if (speech_started and not partial_text
-                        and now - speech_started_at >= self.MAX_UNDECODABLE_SECONDS):
-                    text = json.loads(decoder.FinalResult()).get("text", "")
-                    return text.strip()[:4000] if isinstance(text, str) else ""
+                paused = speech_started and now - last_voice >= self.END_OF_SPEECH_SECONDS
+                stable = partial_text and now - last_partial_change >= 2.5
+                noisy = (speech_started and not partial_text
+                         and now - speech_started_at >= self.MAX_UNDECODABLE_SECONDS)
+                if paused or stable or noisy:
+                    return finish()
             if cancelled():
                 return ""
             if process.poll() is not None and process.returncode != 0:
                 raise VoiceError("Não foi possível capturar áudio do microfone.")
-            text = json.loads(decoder.FinalResult()).get("text", "")
-            return text.strip()[:4000] if isinstance(text, str) else ""
+            return finish()
         except (ValueError, json.JSONDecodeError) as exc:
             raise VoiceError("Áudio ou transcrição inválidos.") from exc
         except subprocess.TimeoutExpired as exc:
