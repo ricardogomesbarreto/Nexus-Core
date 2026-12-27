@@ -147,3 +147,29 @@ def test_legacy_portal_refuses_window_without_target_property(monkeypatch):
     monkeypatch.setattr("dbus_next.aio.MessageBus", Bus)
     with pytest.raises(portal.PortalError, match="não oferece seleção exclusiva"):
         asyncio.run(portal._choose(2))
+
+
+@pytest.mark.parametrize("color", [(0, 0, 0, 255), (255, 255, 255, 0)])
+@pytest.mark.parametrize("window", [True, False])
+def test_empty_portal_capture_never_expands_selection(tmp_path, monkeypatch, color, window):
+    from PIL import Image
+    path = tmp_path / "portal.png"
+    Image.new("RGBA", (32, 32), color).save(path)
+    calls = []
+    monkeypatch.setattr(portal, "choose_screenshot", lambda *, window: calls.append(window) or path)
+    with pytest.raises(VisionError, match="preta ou transparente"):
+        LocalVision(Settings()).selected_screen(window=window)
+    assert calls == [window]
+
+
+def test_portal_preserves_visible_detail_only(tmp_path, monkeypatch):
+    import io
+    from PIL import Image
+    path = tmp_path / "portal.png"
+    image = Image.new("RGBA", (32, 32), (255, 0, 0, 0))
+    image.putpixel((1, 1), (255, 255, 255, 255))
+    image.save(path)
+    monkeypatch.setattr(portal, "choose_screenshot", lambda *, window: path)
+    with Image.open(io.BytesIO(LocalVision(Settings()).selected_screen())) as result:
+        assert result.getpixel((1, 1)) == (255, 255, 255)
+        assert result.getpixel((0, 0)) == (0, 0, 0)
