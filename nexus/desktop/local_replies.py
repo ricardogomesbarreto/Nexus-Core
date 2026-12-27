@@ -8,6 +8,9 @@ from datetime import datetime
 import re
 import unicodedata
 
+from nexus.desktop.exact_answers import exact_answer
+from nexus.agent.grounding import scheduling_request
+
 
 def _normalize_question(message: str) -> str:
     normalized = unicodedata.normalize("NFKD", message).encode(
@@ -19,6 +22,9 @@ def _normalize_question(message: str) -> str:
 def local_conversation_answer(message: str, *, now: datetime | None = None) -> str | None:
     if not isinstance(message, str):
         return None
+    exact = exact_answer(message) or scheduling_request(message)
+    if exact is not None:
+        return exact
     # Match the original text before ASCII normalization can drop operators.
     calculation = re.fullmatch(
         r"(?:quanto (?:é|e|dá|da)|calcule)\s+(-?[0-9]{1,12})\s*"
