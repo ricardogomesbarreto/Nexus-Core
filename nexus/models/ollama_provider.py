@@ -1,4 +1,5 @@
 import math
+from nexus.models.conversation_identity import GUIDE, identity_answer, previous_summary
 import json
 import re
 import logging
@@ -99,7 +100,8 @@ def _conversation_messages(request, context_limit):
     # Conservative character budget for history, not exact token accounting.
     remaining = max(0, min(1200, context_limit - 384 - len(question)))
     messages = []
-    for turn in reversed(history[-2:]):
+    recent = history[-1:] if previous_summary(question) else history[-2:]
+    for turn in reversed(recent):
         if not isinstance(turn, dict):
             continue
         user, assistant = turn.get("usuario"), turn.get("assistente")
@@ -230,13 +232,16 @@ class OllamaProvider:
             )
 
         if request.concise_if_compact and not request.json_mode and not request.writing_context:
-            identity = (
-                "Você é o NEXUS CORE, assistente pessoal de inteligência artificial "
-                "local para Linux, desenvolvido pelo Professor Ricardo Barreto. "
-                "Não atribua a autoria do aplicativo a uma empresa ou ao criador do modelo. "
-                "Auxilie por texto, voz e visão conforme os recursos disponíveis. "
-                "Não afirme ter capacidades ou memórias que não estejam disponíveis."
-            )
+            question = _conversation_messages(request, 0)[-1]["content"]
+            answer = identity_answer(question)
+            if previous_summary(question) and len(_conversation_messages(request, request.context_length)) == 1:
+                answer = "Não encontrei uma resposta anterior nesta conversa. Pode enviar o texto para eu resumir?"
+            if answer:
+                if is_cancelled and is_cancelled():
+                    raise ModelProviderError("Solicitação cancelada.")
+                return ModelResponse(content=answer, model="nexus-local", done=True,
+                                     prompt_tokens=0, output_tokens=0)
+            identity = GUIDE
             if messages:
                 messages[0]["content"] = identity + "\n" + messages[0]["content"]
             else:
@@ -337,22 +342,11 @@ class OllamaProvider:
         if (messages and request.concise_if_compact and not request.json_mode
                 and not request.writing_context):
             question = turns[-1]["content"]
-            if re.search(r"\b(?:resuma|resumir|sintetize|sintetizar)\b", question, re.I) and re.search(
-                    r"\b(?:anterior|última|ultima)\b", question, re.I):
-                previous = next((turn["content"] for turn in reversed(turns[:-1])
-                                 if turn["role"] == "assistant"), None)
-                if previous:
-                    messages[0]["content"] += (
-                        "\nResuma somente a última mensagem do assistente no histórico. "
-                        "Não repita a solicitação do usuário nem misture assuntos anteriores."
-                    )
-                    # Keep only the most recent complete exchange for this explicit reference.
-                    turns = turns[-3:]
+            if previous_summary(question):
+                if len(turns) == 1:
+                    messages[0]["content"] += "\nInforme que a resposta anterior não coube no contexto."
                 else:
-                    messages[0]["content"] += (
-                        "\nNão há resposta anterior disponível no contexto. "
-                        "Informe essa limitação sem inventar conteúdo."
-                    )
+                    messages[0]["content"] += "\nResuma somente a última resposta do assistente, sem repetir o pedido."
         messages.extend(turns)
         try:
             if on_partial is None:
