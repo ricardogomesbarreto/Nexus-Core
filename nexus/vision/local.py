@@ -464,6 +464,7 @@ class LocalVision:
         folded = re.sub(r"[^a-z0-9 ]", " ", folded)
         folded = " ".join(folded.split())
         return folded in {
+            "leia o pdf", "leia a pagina", "transcreva a pagina", "extraia o texto do pdf",
             "leia o texto", "leia a tela", "leia o texto da tela",
             "leia o texto da imagem", "leia o texto desta imagem",
             "leia o texto desta tela", "transcreva o texto",
