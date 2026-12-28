@@ -443,7 +443,7 @@ class DesktopWindow:
         for column in range(4):
             vision_actions.columnconfigure(column, weight=1, uniform="vision")
         for column, (title, callback) in enumerate((
-            ("Imagem", self._vision_file),
+            ("Imagem/PDF", self._vision_file),
             ("Tela", self._vision_screen),
             ("Foto da câmera", self._vision_camera_photo),
             ("Câmera ao vivo", self._vision_camera),
@@ -1664,17 +1664,28 @@ class DesktopWindow:
         label = {"file": "imagem selecionada", "screen": "tela atual",
                  "display": "monitor selecionado", "window": "janela selecionada",
                  "camera": "câmera"}[source]
+        pdf = False
         if source == "file":
             selection = filedialog.askopenfilename(
                 parent=self.root,
-                title="Escolha uma imagem (PNG, JPG, WEBP, GIF, BMP, TIFF, AVIF)",
+                title="Escolha uma imagem ou PDF",
                 initialdir=str(image_start_directory()),
                 # Every format has a readable entry, not an incomprehensible
                 # truncated list of glob patterns. File validation follows.
-                filetypes=image_filetypes(),
+                filetypes=[("Imagens e PDF", image_filetypes()[0][1] + " *.pdf *.PDF"),
+                           ("PDF", "*.pdf *.PDF"), *image_filetypes()],
             )
             if not selection:
                 return
+            pdf = Path(selection).suffix.lower() == ".pdf"
+            if pdf:
+                page = simpledialog.askinteger("PDF", "Qual página deseja ler?",
+                                               parent=self.root, initialvalue=1,
+                                               minvalue=1, maxvalue=5000)
+                if page is None:
+                    return
+                label = f"página {page} do PDF"
+                selection = (selection, page)
         elif source == "camera":
             devices = LocalVision.cameras()
             if not devices:
@@ -1702,8 +1713,10 @@ class DesktopWindow:
         # useful default question so it does not stall behind a text dialog.
         question = (LocalVision.DEFAULT_PROMPT if source == "camera" else
                     simpledialog.askstring(
-                        "Pergunta sobre a imagem", "Qual pergunta deseja fazer ao modelo visual?",
-                        parent=self.root, initialvalue=LocalVision.DEFAULT_PROMPT,
+                        "Leitura de PDF" if pdf else "Pergunta sobre a imagem",
+                        "Mantenha a transcrição ou digite uma pergunta sobre a página." if pdf
+                        else "Qual pergunta deseja fazer ao modelo visual?",
+                        parent=self.root, initialvalue="Leia o texto" if pdf else LocalVision.DEFAULT_PROMPT,
                     ))
         if question is None:
             return
@@ -1716,10 +1729,13 @@ class DesktopWindow:
             return
         consent = self.messagebox.askyesno(
             "Nexus Core — autorização visual",
+            (f"Autorizar a leitura local da {label}? O CORE abrirá o arquivo e processará "
+             "a página escolhida com Poppler e, conforme o pedido, OCR ou Ollama local. "
+             "O texto poderá aparecer na conversa." if pdf else
             f"Autorizar UMA captura/leitura de {label} e enviar esta imagem "
             "somente ao OCR ou Ollama local para responder sua pergunta?\n\n"
             "A imagem pode conter dados privados. Nenhum acesso contínuo "
-            "será iniciado. Esta autorização vale apenas para esta análise.",
+            "será iniciado. Esta autorização vale apenas para esta análise."),
             parent=self.root,
         )
         if not consent or self._closing or self._busy:
@@ -1810,6 +1826,16 @@ class DesktopWindow:
             if self._cancel_requested or self._closing:
                 raise VisionError("Análise cancelada.")
             service = self.vision if self.vision is not None else LocalVision(settings)
+            if source == "file" and isinstance(selection, tuple):
+                from nexus.vision.pdf_page import read_page
+                image, answer = read_page(service, *selection, question,
+                                          lambda: self._cancel_requested or self._closing)
+                if self._cancel_requested or self._closing:
+                    raise VisionError("Análise cancelada.")
+                if image:
+                    self._camera_frames.put((source, image))
+                self._vision_events.put(("success", question, answer[:12000]))
+                return
             if source == "file":
                 if isinstance(service, LocalVision) and service.requests_text(question):
                     image = service.image_from_file(selection, preserve_text=True)
