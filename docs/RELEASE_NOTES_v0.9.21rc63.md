@@ -5,3 +5,5 @@ O cancelamento das respostas incrementais de texto e visão agora interrompe lei
 O monitor encerra apenas a conexão da solicitação afetada e termina antes da saída do transporte. As demais solicitações mantêm suas conexões. A tela preserva o histórico e as regras da fila já existentes.
 
 Os testes usam um servidor HTTP local controlado para simular espera antes dos cabeçalhos, resposta incompleta, cancelamento concorrente e retomada. A interrupção não desfaz ações já executadas nem garante a descarga imediata do modelo pelo Ollama. Conexão inicial, consultas sem transmissão incremental e dispositivos físicos têm mecanismos próprios de espera.
+
+A interface realiza a coleta completa antes da primeira tarefa, antes da próxima tarefa após eventos de destruição de componentes e ao encerrar a janela. Entre essas operações, a coleta explícita percorre apenas a geração jovem. A coleta automática do Python continua ativa.

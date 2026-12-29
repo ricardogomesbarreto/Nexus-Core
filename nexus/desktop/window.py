@@ -543,6 +543,8 @@ class DesktopWindow:
             style="Nexus.Status.TLabel", anchor="w")
         self.status.pack(side="left", fill="x", expand=True)
         root.protocol("WM_DELETE_WINDOW", self._close)
+        self._widget_cleanup_pending = True
+        root.bind_all("<Destroy>", self._mark_widget_cleanup, add="+")
         root.bind("<Control-Shift-M>", self._shortcut_toggle_listening)
         root.bind("<Control-Shift-I>", self._show_privacy_status)
         root.bind("<Control-Shift-X>", self._shortcut_cancel_current)
@@ -1043,12 +1045,18 @@ class DesktopWindow:
             self.transcript.configure(state="disabled")
             self._stream_start = None
 
+    def _mark_widget_cleanup(self, event) -> None:
+        self._widget_cleanup_pending = True
+
     def _start_worker(self, target, *args) -> None:
-        """Retain workers; collect stale Tk widgets on the GUI thread first."""
-        # Tk/Tcl objects finalized by Python GC in a worker can abort the
-        # interpreter. Flush cycles from closed dialogs/windows on this Tk
-        # thread before starting a new voice or vision worker.
-        gc.collect()
+        """Collect destroyed widget cycles on Tk before launching a worker."""
+        # A full scan per reply can block Tk even when no widget was closed.
+        # Clear the flag first so destruction during collection schedules another.
+        if getattr(self, "_widget_cleanup_pending", True):
+            self._widget_cleanup_pending = False
+            gc.collect()
+        else:
+            gc.collect(0)
         worker = Thread(target=target, args=args, daemon=True)
         self._workers.append(worker)
         worker.start()
