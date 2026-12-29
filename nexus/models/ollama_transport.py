@@ -1,4 +1,9 @@
 import json
+import socket
+from contextlib import contextmanager
+from http.client import HTTPConnection, HTTPException
+from threading import Event, Thread
+from urllib.parse import urlsplit
 from time import monotonic
 from json import JSONDecodeError
 from urllib.error import HTTPError, URLError
@@ -132,6 +137,58 @@ class OllamaTransport:
         return self._stream(payload=payload, timeout=timeout, on_partial=on_partial,
                             is_cancelled=is_cancelled, generate=True)
 
+    @contextmanager
+    def _stream_response(self, request, timeout, deadline, is_cancelled):
+        """Interrupt a blocked header or body read on this request only."""
+        if self.opener is not urlopen:
+            with self.opener(request, timeout=timeout) as response:
+                yield response
+            return
+
+        origin = urlsplit(self.base_url)
+        client = HTTPConnection(origin.hostname, origin.port, timeout=timeout)
+        finished = Event()
+        interrupted = Event()
+        try:
+            client.connect()
+            connection = client.sock
+
+            def watch():
+                while not finished.wait(0.05):
+                    if is_cancelled() or monotonic() >= deadline:
+                        interrupted.set()
+                        try:
+                            connection.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass  # The response already closed its own socket.
+                        return
+
+            monitor = Thread(target=watch, name="nexus-stream-watch", daemon=True)
+            monitor.start()
+            try:
+                if is_cancelled():
+                    raise OllamaCancelledError("Solicitação cancelada.")
+                client.request("POST", request.selector, body=request.data,
+                               headers={"Content-Type": "application/json", "Connection": "close"})
+                with client.getresponse() as response:
+                    if not 200 <= response.status < 300:
+                        raise OllamaHTTPError(f"Ollama respondeu HTTP {response.status}",
+                                              status_code=response.status)
+                    yield response
+            except (HTTPException, OSError, OllamaInvalidJSONError) as exc:
+                if is_cancelled():
+                    raise OllamaCancelledError("Solicitação cancelada.") from exc
+                if interrupted.is_set() or monotonic() >= deadline:
+                    raise OllamaTimeoutError("timeout ao acessar o Ollama") from exc
+                if isinstance(exc, HTTPException):
+                    raise OllamaUnavailableError("Fluxo HTTP interrompido.") from exc
+                raise
+            finally:
+                finished.set()
+                monitor.join()
+        finally:
+            client.close()
+
     def _stream(self, *, payload, timeout, on_partial, is_cancelled, generate):
         endpoint = "/api/generate" if generate else "/api/chat"
         request = Request(
@@ -147,8 +204,8 @@ class OllamaTransport:
         try:
             if is_cancelled():
                 raise OllamaCancelledError("Solicitação cancelada.")
-            with self.opener(request, timeout=timeout) as response:
-                # urllib applies the original timeout to each socket read.
+            with self._stream_response(request, timeout, deadline, is_cancelled) as response:
+                # A socket timeout applies separately to each read.
                 # Bound subsequent reads by the time left after model loading.
                 raw = getattr(getattr(response, "fp", None), "raw", None)
                 connection = getattr(raw, "_sock", None)
