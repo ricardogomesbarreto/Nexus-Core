@@ -168,3 +168,40 @@ def test_queue_has_one_timer_and_clears_it_on_cancel(ui):
     app.agent.calls[0][2].set()
     spin(root, lambda: not window._busy)
     assert len(app.agent.calls) == 1
+
+
+def test_notification_drains_queue_without_timer_and_releases_descriptors(ui):
+    root, window, app = ui
+    send(window, "Explique LAN")
+    spin(root, lambda: bool(app.agent.calls))
+    send(window, "Explique WAN")
+    descriptors = window._reply_pipe
+    assert descriptors
+    window._stop_queue_watch()
+    app.agent.calls[0][2].set()
+    spin(root, lambda: len(app.agent.calls) == 2)
+    assert app.agent.peak == 1
+    window._close()
+    spin(root, lambda: app.stopped)
+    assert window._reply_pipe is None
+    for fd in descriptors:
+        with pytest.raises(OSError):
+            os.fstat(fd)
+
+
+def test_timer_fallback_when_pipe_is_unavailable(ui, monkeypatch):
+    root, window, app = ui
+    send(window, "Explique LAN")
+    spin(root, lambda: bool(app.agent.calls))
+    with monkeypatch.context() as patch:
+        def unavailable(flags):
+            raise OSError("no descriptors")
+        patch.setattr(os, "pipe2", unavailable)
+        send(window, "Explique WAN")
+    assert window._reply_pipe is None
+    assert window._queue_timer is not None
+    app.agent.calls[0][2].set()
+    spin(root, lambda: len(app.agent.calls) == 2)
+    app.agent.calls[1][2].set()
+    spin(root, lambda: not window._busy)
+    assert app.agent.peak == 1

@@ -175,6 +175,7 @@ class DesktopWindow:
         # Tk-thread only: one active inference and at most eight pending texts.
         self._pending_questions = deque(maxlen=8)
         self._queue_timer = None
+        self._reply_pipe = None
         self._operation_kind = None
         self._operation_started = 0.0
         self._last_progress_interval = 0
@@ -1072,6 +1073,14 @@ class DesktopWindow:
         self.wake_required = None
         self._brand_image = None
         self.microphone_indicator.release()
+        # All writers have exited. Keep descriptors open until this point
+        # to avoid races with cancellation and descriptor reuse.
+        if self._reply_pipe is not None:
+            reader, writer = self._reply_pipe
+            self._reply_pipe = None
+            self.root.tk.deletefilehandler(reader)
+            os.close(reader)
+            os.close(writer)
         self._workers.clear()
         self._vision_buttons.clear()
         self._privacy_labels.clear()
@@ -1222,6 +1231,32 @@ class DesktopWindow:
             else:
                 self._busy = False
 
+    def _enable_reply_notifications(self):
+        # Only the Tk thread registers and handles events. The worker writes
+        # a wake-up byte, never user content or a cross-thread Tk call.
+        if self._reply_pipe is not None or not hasattr(self.root.tk, "createfilehandler"):
+            return
+        try:
+            reader, writer = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
+        except (AttributeError, OSError):
+            return
+        try:
+            self.root.tk.createfilehandler(reader, self.tk.READABLE, self._reply_ready)
+        except (OSError, self.tk.TclError, NotImplementedError):
+            os.close(reader)
+            os.close(writer)
+            return
+        self._reply_pipe = (reader, writer)
+
+    def _reply_ready(self, reader, mask):
+        try:
+            os.read(reader, 4096)
+        except BlockingIOError:
+            return
+        if self._pending_questions and not self._closing:
+            self._stop_queue_watch()
+            self._watch_queue()
+
     def _watch_queue(self):
         # Check only completed replies between UI ticks. Tk remains the sole
         # consumer, and the normal poll handles voice, previews and shutdown.
@@ -1232,7 +1267,7 @@ class DesktopWindow:
             self._drain_chat_replies()
             self._dispatch_pending_question()
         if self._pending_questions and not self._closing and self._queue_timer is None:
-            self._queue_timer = self.root.after(16, self._watch_queue)
+            self._queue_timer = self.root.after(250 if self._reply_pipe else 16, self._watch_queue)
 
     def _stop_queue_watch(self):
         if self._queue_timer is not None:
@@ -1319,8 +1354,9 @@ class DesktopWindow:
                 self.status.configure(text="Fila cheia (8); sua mensagem permanece no campo.")
                 return "break"
             self._pending_questions.append(message)
+            self._enable_reply_notifications()
             if self._queue_timer is None:
-                self._queue_timer = self.root.after(16, self._watch_queue)
+                self._queue_timer = self.root.after(250 if self._reply_pipe else 16, self._watch_queue)
             self.input.delete("1.0", "end")
             self._refresh_composer_count()
             self._refresh_queue_button()
@@ -1425,6 +1461,12 @@ class DesktopWindow:
                 AgentOutcome(False, error_code="SESSION_ERROR"),
             )
         self._replies.put(reply)
+        pipe = getattr(self, "_reply_pipe", None)
+        if pipe is not None:
+            try:
+                os.write(pipe[1], b"x")
+            except OSError:
+                pass  # The normal poll and fallback timer remain active.
 
     def _start_spoken_welcome(self) -> None:
         """Say the startup welcome once using the chosen local voice.
