@@ -9,7 +9,7 @@ from nexus.memory.store import PostgreSQLMemoryStore
 
 
 HELP = ("Digite /memoria seguido de uma opção\n"
-        "ativar ID (sessão atual) · desativar · estado\n"
+        "ativar ID (texto) · voz ID (texto e voz) · desativar · estado\n"
         "guardar TEXTO (90 dias) · listar · buscar TERMO · conversas TERMO\n"
         "corrigir ID TEXTO · apagar ID · usar ID PERGUNTA (modelo local, sem ferramentas)")
 
@@ -29,19 +29,20 @@ def command(message, session, factory=PostgreSQLMemoryStore):
     arg = parts[2].strip() if len(parts) == 3 else ""
     if op == "desativar" and not arg:
         session.memory_id = None
+        session.voice_memory = False
         return "Consulta automática desativada."
     if op == "estado" and not arg:
-        return (f"Memória autorizada nesta sessão: {session.memory_id}."
+        return (f"Memória {session.memory_id} · " + ("texto e voz" if session.voice_memory else "texto")
                 if session.memory_id else "Consulta automática desativada.")
     if op == "conversas" and arg:
         return session.search_turns(arg)
-    if op not in {"ativar", "guardar", "listar", "buscar", "corrigir", "apagar", "usar"}:
+    if op not in {"voz", "ativar", "guardar", "listar", "buscar", "corrigir", "apagar", "usar"}:
         return HELP
     if (op == "listar") != (not arg):
         return HELP
-    if op in {"ativar", "corrigir", "apagar", "usar"}:
+    if op in {"voz", "ativar", "corrigir", "apagar", "usar"}:
         match = re.fullmatch(r"([1-9][0-9]{0,17})(?:\s+(.+))?", arg, re.S)
-        if not match or (op in {"apagar", "ativar"}) != (match[2] is None):
+        if not match or (op in {"apagar", "ativar", "voz"}) != (match[2] is None):
             return HELP
         key, text = int(match[1]), match[2]
     store = factory(settings)
@@ -69,7 +70,8 @@ def command(message, session, factory=PostgreSQLMemoryStore):
         store.close()
     if not entry:
         return "Memória indisponível."
-    if op == "ativar":
+    if op in {"ativar", "voz"}:
+        session.voice_memory = op == "voz"
         session.memory_id = key
         return f"Memória {key} autorizada nesta sessão. Para interromper, digite /memoria desativar."
     prompt = memory_prompt(entry.content, text)

@@ -58,6 +58,7 @@ class ChatSession:
             raise ValueError("Limites de contexto inválidos.")
         self.agent = agent
         self.memory_id = None
+        self.voice_memory = False
         self.prompt_turn_limit = prompt_turn_limit
         self.prompt_item_limit = prompt_item_limit
         self._archive = archive
@@ -100,6 +101,7 @@ class ChatSession:
         with self._lock:
             self.history.clear()
             self.memory_id = None
+            self.voice_memory = False
             self._previous_was_advisory = False
 
     def close(self) -> None:
