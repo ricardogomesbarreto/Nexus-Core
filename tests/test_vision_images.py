@@ -129,3 +129,36 @@ def test_ocr_file_preserves_detail_with_bounded_resolution(tmp_path, monkeypatch
     with Image.open(io.BytesIO(data)) as normalized:
         assert max(normalized.size) == service.MODEL_IMAGE_EDGE
         assert normalized.info == {}
+
+
+def test_resize_before_exif_preserves_rotation_and_removes_metadata(monkeypatch):
+    from PIL import ImageOps
+    source = Image.new("RGB", (1800, 900), "blue")
+    source.paste("red", (0, 0, 900, 900))
+    tags = Image.Exif()
+    tags[274] = 6
+    tags[270] = "private-camera"
+    buf = io.BytesIO()
+    source.save(buf, format="PNG", exif=tags)
+    original = ImageOps.exif_transpose
+    seen = []
+
+    def observe(frame, **kwargs):
+        seen.append(frame.size)
+        return original(frame, **kwargs)
+
+    monkeypatch.setattr(ImageOps, "exif_transpose", observe)
+    result = LocalVision._normalize_image(buf.getvalue(), max_edge=512)
+    assert seen == [(512, 256)]
+    with Image.open(io.BytesIO(result)) as decoded:
+        assert decoded.size == (256, 512)
+        assert decoded.getpixel((50, 40))[0] > 240
+        assert decoded.getpixel((50, 460))[2] > 240
+        assert not decoded.getexif() and b"private-camera" not in result
+
+
+def test_opaque_black_portal_frame_still_rejected():
+    buf = io.BytesIO()
+    Image.new("RGB", (160, 100), "black").save(buf, format="PNG")
+    with pytest.raises(VisionError, match="preta"):
+        LocalVision._normalize_image(buf.getvalue(), portal_capture=True)

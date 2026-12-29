@@ -119,25 +119,27 @@ class LocalVision:
                         # cameras this avoids full-resolution RGB allocations.
                         raw.draft("RGB", (edge, edge))
                     raw.load()
-                    # Re-encode to PNG and discard EXIF/location/metadata.
-                    oriented = ImageOps.exif_transpose(raw)
-                    if max(oriented.size) > edge:
-                        oriented.thumbnail(
+                    # A square bounding box is invariant under EXIF rotations.
+                    # Shrink before transposing to avoid a second full-size frame.
+                    if max(raw.size) > edge:
+                        raw.thumbnail(
                             (edge, edge),
                             Image.Resampling.LANCZOS,
                         )
-                    if portal_capture:
+                    ImageOps.exif_transpose(raw, in_place=True)
+                    if portal_capture and ("A" in raw.getbands() or "transparency" in raw.info):
                         # Discard invisible RGB data before OCR or inference.
-                        rgba = oriented.convert("RGBA")
-                        normalized = Image.new("RGB", oriented.size)
+                        rgba = raw if raw.mode == "RGBA" else raw.convert("RGBA")
+                        normalized = Image.new("RGB", raw.size)
                         normalized.paste(rgba, mask=rgba.getchannel("A"))
-                        if normalized.getbbox() is None:
-                            raise VisionError(
-                                "O portal retornou uma captura preta ou transparente. "
-                                "Deixe o conteúdo visível e selecione novamente no diálogo do sistema."
-                            )
                     else:
-                        normalized = oriented.convert("RGB")
+                        normalized = raw if raw.mode == "RGB" else raw.convert("RGB")
+                    if portal_capture and normalized.getbbox() is None:
+                        raise VisionError(
+                            "O portal retornou uma captura preta ou transparente. "
+                            "Deixe o conteúdo visível e selecione novamente no diálogo do sistema."
+                        )
+                    normalized.info.clear()
                     buffer = io.BytesIO()
                     normalized.save(buffer, format="PNG", optimize=True)
                     image = buffer.getvalue()
