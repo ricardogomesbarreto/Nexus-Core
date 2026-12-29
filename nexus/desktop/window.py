@@ -109,6 +109,9 @@ class DesktopWindow:
                 self._preference_load_warning = (
                     "As configurações locais não puderam ser restauradas."
                 )
+        prefs = self._saved_preferences or DesktopPreferences()
+        self._speech_speed = prefs.speech_speed
+        self._speech_volume = prefs.speech_volume
         self._chat_archive_store = (
             chat_archive if chat_archive is not None else (
                 ChatArchive() if self._preference_store is not None else None
@@ -217,6 +220,7 @@ class DesktopWindow:
         resources.add_separator()
         resources.add_command(label="Limpar perguntas em fila", command=self._clear_pending_questions)
         menu.add_cascade(label="Recursos", menu=resources)
+        menu.add_command(label="Áudio", command=self._audio_panel)
         root.configure(menu=menu)
         welcome_text, readiness_caption = desktop_startup_message(app)
 
@@ -278,7 +282,7 @@ class DesktopWindow:
         configure_presentation(style)
         style.configure("Nexus.Status.TLabel", background=COLORS.surface)
 
-        frame = ttk.Frame(root, style="Nexus.App.TFrame", padding=14)
+        frame = ttk.Frame(root, style="Nexus.App.TFrame", padding=7)
         frame.pack(fill="both", expand=True)
 
         # Keep the approved NEXUS CORE logo, only refine its container.
@@ -289,7 +293,7 @@ class DesktopWindow:
                 self._brand_image = tk.PhotoImage(file=str(brand)).subsample(8, 8)
             except tk.TclError:
                 self._brand_image = None
-        header = ttk.Frame(frame, style="Nexus.Header.TFrame", padding=(14, 7))
+        header = ttk.Frame(frame, style="Nexus.Header.TFrame", padding=(14, 5))
         header.pack(fill="x", pady=(0, 5))
         if self._brand_image is not None:
             ttk.Label(header, image=self._brand_image,
@@ -434,6 +438,7 @@ class DesktopWindow:
         if self._saved_preferences is not None and self._saved_preferences.wake_required:
             self.wake_required.set(True)
 
+
         # Photo and live video are separate actions; neither opens a device
         # before its own explicit authorization.
         vision_controls = ttk.Frame(footer, style="Nexus.App.TFrame")
@@ -540,6 +545,7 @@ class DesktopWindow:
         root.bind("<Control-Shift-M>", self._shortcut_toggle_listening)
         root.bind("<Control-Shift-I>", self._show_privacy_status)
         root.bind("<Control-Shift-X>", self._shortcut_cancel_current)
+        root.bind("<Control-Shift-R>", self._pause_voice)
         root.bind("<Control-Shift-S>", self._shortcut_stop_speaking)
         root.bind("<Control-Shift-V>", self._shortcut_toggle_speech)
         root.bind("<Control-Shift-F>", self._shortcut_vision_file)
@@ -656,6 +662,44 @@ class DesktopWindow:
             f"NEXUS CORE — Teste de {title.lower()}", message, parent=self.root,
         )
 
+    def _pause_voice(self, event=None):
+        if not self._closing and self._speaking and isinstance(self.speaker, LocalSpeaker):
+            state = self.speaker.toggle_pause()
+            if state is not None:
+                self.status.configure(text="Fala pausada · Ctrl+Shift+R para retomar" if state
+                                      else "Reprodução retomada")
+        return "break"
+
+    def _audio_panel(self):
+        from tkinter import ttk
+        panel = self.tk.Toplevel(self.root)
+        panel.title("Áudio da resposta")
+        panel.bind("<Control-Shift-R>", self._pause_voice)
+        panel.bind("<Control-Shift-S>", self._shortcut_stop_speaking)
+        panel.transient(self.root)
+        body = ttk.Frame(panel, padding=14)
+        body.pack()
+        sliders = []
+        for label, initial, lower, upper in (
+                ("Velocidade (%)", self._speech_speed, 75, 150),
+                ("Volume (%)", self._speech_volume, 0, 100)):
+            slider = self.tk.Scale(body, label=label, from_=lower, to=upper, length=300,
+                                   resolution=1, orient="horizontal")
+            slider.set(initial)
+            slider.pack(fill="x")
+            sliders.append(slider)
+
+        def apply():
+            self._speech_speed, self._speech_volume = (int(item.get()) for item in sliders)
+            self._save_desktop_preferences()
+            panel.destroy()
+
+        for label, action in (("Pausar ou retomar · Ctrl+Shift+R", self._pause_voice),
+                              ("Interromper · Ctrl+Shift+S", self._shortcut_stop_speaking),
+                              ("Aplicar à próxima fala", apply)):
+            ttk.Button(body, text=label, command=action).pack(fill="x", pady=3)
+        return panel
+
     def _preview_selected_voice(self) -> None:
         """Explicitly play one short sample without loading a model or recording."""
         if self._closing or self._busy or self._permission_dialog is not None:
@@ -685,6 +729,7 @@ class DesktopWindow:
         try:
             preferences = DesktopPreferences(
                 voice=self.voice_choice.get(),
+                speech_speed=self._speech_speed, speech_volume=self._speech_volume,
                 speech_enabled=self.speech_enabled.get(),
                 wake_required=self.wake_required.get(),
                 audio_backend=backend,
@@ -1090,6 +1135,13 @@ class DesktopWindow:
         )
         if not text:
             return False
+        if isinstance(self.speaker, LocalSpeaker):
+            self.speaker.audio_settings = self._speech_speed, self._speech_volume
+            if not self._speech_volume:
+                return False
+        if self._listening:
+            self._listen_generation += 1
+            self.recognizer.stop()
         self._speak_generation += 1
         generation = self._speak_generation
         self._speaking = True
@@ -1142,9 +1194,11 @@ class DesktopWindow:
                 return "break"
             parts = message.split(maxsplit=2)
             op = parts[1].casefold() if len(parts) > 1 else ""
-            if op in {"ativar", "apagar", "corrigir", "usar"}:
+            if op in {"voz", "ativar", "apagar", "corrigir", "usar"}:
                 key = parts[2].split()[0] if len(parts) > 2 else "?"
                 detail = {
+                    "voz": "A memória será usada em perguntas de texto e voz nesta sessão. "
+                           "Outras pessoas poderão ouvir informações pessoais nas respostas.",
                     "ativar": "O CORE consultará este registro nas perguntas de texto e poderá "
                               "enviá-lo ao modelo local até você desativar ou fechar a sessão.",
                     "apagar": "A exclusão é permanente.",
@@ -1152,7 +1206,7 @@ class DesktopWindow:
                     "usar": "O conteúdo será enviado ao modelo local apenas nesta pergunta.",
                 }[op]
                 if not self.messagebox.askyesno("Memória local",
-                        f"Confirma {op} a memória {key[:18]}? {detail}", parent=self.root):
+                        f"Confirma a operação “{op}” para a memória {key[:18]}? {detail}", parent=self.root):
                     return "break"
             if self._closing or self._busy:
                 return "break"
@@ -1270,7 +1324,8 @@ class DesktopWindow:
                 except Full:
                     pass
         try:
-            if self._chat_source != "texto" and getattr(self.session, "memory_id", None):
+            if (self._chat_source != "texto" and getattr(self.session, "memory_id", None)
+                    and not getattr(self.session, "voice_memory", False)):
                 reply = self.session.ask(message, advisory_only=advisory_only,
                                          on_partial=partial, use_memory=False)
             else:
@@ -1560,6 +1615,7 @@ class DesktopWindow:
             stream.start()
             preview = self.tk.Toplevel(self.root)
             preview.title(f"NEXUS CORE — câmera {index} ao vivo")
+            preview.bind("<Control-Shift-K>", self._shortcut_vision_camera)
             preview.configure(background="#241c24")
             label = self.tk.Label(
                 preview, text="Iniciando câmera…", bg="#241c24", fg="white",

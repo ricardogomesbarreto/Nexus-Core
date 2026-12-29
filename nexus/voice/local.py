@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import select
+import signal
 import shutil
 import subprocess
 import sys
@@ -60,6 +61,41 @@ class LocalSpeaker(_StoppableProcess):
         # One owned synthesis/playback at a time, even when a cancelled
         # desktop worker is still reaping its subprocess.
         self._speech_lock = Lock()
+        self._paused = None
+        self.audio_settings = (100, 100)
+
+    def toggle_pause(self):
+        """Pause only the child owned by this speaker. None means idle."""
+        with self._lock:
+            process = self._process
+            if process is None or process.poll() is not None:
+                return None
+            resume = self._paused is process
+            try:
+                process.send_signal(signal.SIGCONT if resume else signal.SIGSTOP)
+            except ProcessLookupError:
+                return None
+            self._paused = None if resume else process
+            return not resume
+
+    def stop(self):
+        with self._lock:
+            process = self._process
+            if process is not None and process.poll() is None:
+                try:
+                    process.terminate()
+                    if self._paused is process:
+                        process.send_signal(signal.SIGCONT)
+                except ProcessLookupError:
+                    pass
+            self._paused = None
+
+    def _clear_process(self, process):
+        with self._lock:
+            if self._paused is process:
+                self._paused = None
+            if self._process is process:
+                self._process = None
 
     @classmethod
     def _spoken_text(cls, text: str) -> str:
@@ -100,7 +136,7 @@ class LocalSpeaker(_StoppableProcess):
             process.communicate()
 
     @classmethod
-    def _communicate_speech(cls, process, payload, cancelled) -> bool:
+    def _communicate_speech(cls, process, payload, cancelled, paused=None) -> bool:
         """Poll cooperative cancellation without resending stdin after timeout."""
         deadline = monotonic() + 60
         pending = payload
@@ -108,6 +144,12 @@ class LocalSpeaker(_StoppableProcess):
             if cancelled is not None and cancelled():
                 cls._terminate_and_reap(process)
                 return False
+            if paused and paused():
+                from time import sleep
+                started = monotonic()
+                sleep(0.05)
+                deadline += monotonic() - started
+                continue
             remaining = deadline - monotonic()
             if remaining <= 0:
                 cls._terminate_and_reap(process)
@@ -145,11 +187,23 @@ class LocalSpeaker(_StoppableProcess):
                       "--noise-w-scale", "0.8", "--length-scale", "1.0"]
                      if voice == "Masculina" else
                      [binary, "-p", "Leticia-F123", "-o", str(wav)])
-            for command, payload in (
-                (synth, self._spoken_text(text)),
-                ([player, str(wav)] if Path(player).name == "pw-play"
-                 else [player, "-q", str(wav)], None),
-            ):
+            steps = [(synth, self._spoken_text(text))]
+            speed, volume = self._active_settings
+            if (speed, volume) != (100, 100):
+                ffmpeg = shutil.which("ffmpeg")
+                if not ffmpeg:
+                    raise VoiceError("Instale FFmpeg ou restaure velocidade e volume para 100%.")
+                adjusted = wav.with_name("adjusted.wav")
+                steps.append(([ffmpeg, "-nostdin", "-loglevel", "error", "-i", str(wav),
+                               "-af", f"atempo={speed / 100},volume={volume / 100}",
+                               "-threads", "1", str(adjusted)], None))
+            else:
+                adjusted = wav
+            steps.append(([player, str(adjusted)] if Path(player).name == "pw-play"
+                          else [player, "-q", str(adjusted)], None))
+            for command, payload in steps:
+                if command[0] == player:
+                    wav = adjusted
                 if cancelled is not None and cancelled():
                     return
                 if payload is None and (not wav.is_file() or wav.stat().st_size < 44):
@@ -164,7 +218,7 @@ class LocalSpeaker(_StoppableProcess):
                     raise VoiceError("Não foi possível iniciar a síntese ou reprodução local.") from exc
                 self._set_process(process)
                 try:
-                    if not self._communicate_speech(process, payload, cancelled):
+                    if not self._communicate_speech(process, payload, cancelled, lambda: self._paused is process):
                         return
                     if process.returncode != 0:
                         raise VoiceError("A síntese ou reprodução neural falhou.")
@@ -186,7 +240,13 @@ class LocalSpeaker(_StoppableProcess):
         try:
             if cancelled is not None and cancelled():
                 return
-            self._speak_locked(text, voice, cancelled=cancelled)
+            speed, volume = self.audio_settings
+            if (type(speed) is not int or not 75 <= speed <= 150
+                    or type(volume) is not int or not 0 <= volume <= 100):
+                raise VoiceError("Velocidade ou volume inválido.")
+            self._active_settings = speed, volume
+            if volume:
+                self._speak_locked(text, voice, cancelled=cancelled)
         finally:
             self._speech_lock.release()
 
@@ -214,10 +274,13 @@ class LocalSpeaker(_StoppableProcess):
             raise VoiceError("Instale eSpeak NG para ouvir as respostas.")
         if cancelled is not None and cancelled():
             return
+        speed, volume = self._active_settings
+        rate = round((155 if voice == "Masculina" else 175) * speed / 100)
         try:
             process = subprocess.Popen(
                 [binary, "-v", self.VOICES[voice],
-                 *(["-s", "155"] if voice == "Masculina" else []), "-b", "1", "--stdin"],
+                 *(["-s", str(rate)] if rate != 175 else []),
+                 *(["-a", str(volume)] if volume != 100 else []), "-b", "1", "--stdin"],
                 stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE, text=True, encoding="utf-8",
             )
@@ -225,7 +288,7 @@ class LocalSpeaker(_StoppableProcess):
             raise VoiceError("Não foi possível iniciar a síntese de voz.") from exc
         self._set_process(process)
         try:
-            if not self._communicate_speech(process, self._spoken_text(text), cancelled):
+            if not self._communicate_speech(process, self._spoken_text(text), cancelled, lambda: self._paused is process):
                 return
             if process.returncode != 0:
                 raise VoiceError("Não foi possível reproduzir o áudio local.")

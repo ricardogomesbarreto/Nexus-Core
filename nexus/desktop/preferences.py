@@ -27,6 +27,8 @@ class DesktopPreferences:
     listening_enabled: bool = True
     geometry: str = "980x720"
     remember_history: bool = True
+    speech_speed: int = 100
+    speech_volume: int = 100
 
     MAX_BYTES = 4096
     VERSION = 1
@@ -54,6 +56,9 @@ class DesktopPreferences:
     def validate(self) -> None:
         if self.voice not in self.VALID_VOICES or not isinstance(self.voice, str):
             raise PreferenceStoreError("A opção de voz salva é inválida.")
+        if (type(self.speech_speed) is not int or not 75 <= self.speech_speed <= 150
+                or type(self.speech_volume) is not int or not 0 <= self.speech_volume <= 100):
+            raise PreferenceStoreError("Velocidade ou volume inválido.")
         for key in ("speech_enabled", "wake_required", "listening_enabled", "remember_history"):
             if type(getattr(self, key)) is not bool:
                 raise PreferenceStoreError(f"A preferência '{key}' é inválida.")
