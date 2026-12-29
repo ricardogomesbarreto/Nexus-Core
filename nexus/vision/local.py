@@ -125,6 +125,8 @@ class LocalVision:
                         raw.thumbnail(
                             (edge, edge),
                             Image.Resampling.LANCZOS,
+                            # JPEG already received its decoder hint before load().
+                            reducing_gap=None if raw.format == "JPEG" else 2.0,
                         )
                     ImageOps.exif_transpose(raw, in_place=True)
                     if portal_capture and ("A" in raw.getbands() or "transparency" in raw.info):
