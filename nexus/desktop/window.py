@@ -174,6 +174,7 @@ class DesktopWindow:
         self._busy = False
         # Tk-thread only: one active inference and at most eight pending texts.
         self._pending_questions = deque(maxlen=8)
+        self._queue_timer = None
         self._operation_kind = None
         self._operation_started = 0.0
         self._last_progress_interval = 0
@@ -1157,11 +1158,85 @@ class DesktopWindow:
             state="disabled" if self._closing else "normal",
         )
 
+    def _drain_chat_replies(self):
+        while True:
+            try:
+                reply = self._replies.get_nowait()
+            except Empty:
+                break
+            cancelled = self._cancel_requested
+            if not self._closing:
+                elapsed_ms = int((monotonic() - self._operation_started) * 1000)
+                live_event("chat", "cancelado" if cancelled or reply.outcome.error_code == "CANCELLED"
+                           else "concluido" if reply.outcome.success else "falhou",
+                           source=self._chat_source, elapsed_ms=elapsed_ms)
+                if reply.outcome.tool_result is not None:
+                    tool_result = reply.outcome.tool_result
+                    live_event("ferramenta", "concluido" if tool_result.success else "falhou",
+                               tool=tool_result.tool_name)
+                committed = (not cancelled and reply.outcome.success
+                             and reply.outcome.error_code != "CANCELLED"
+                             and self._commit_preview(reply.text))
+                if not committed:
+                    self._clear_partial()
+                # A final reply is authoritative; discard any queued snapshot
+                # of that turn before a new request may start.
+                try:
+                    self._stream_text.get_nowait()
+                except Empty:
+                    pass
+                self._finish_operation()
+                if cancelled or reply.outcome.error_code == "CANCELLED":
+                    self._test_voice_reply_pending = False
+                    self._append("Nexus Core", "Solicitação cancelada.", "assistant")
+                    self.status.configure(text="Solicitação cancelada")
+                    self._start_listening()
+                else:
+                    if not committed:
+                        self._append("Nexus Core", reply.text, "assistant")
+                    if reply.outcome.tool_result is not None:
+                        self._remember_created_image(reply.outcome.tool_result)
+                    self.status.configure(
+                        text=(self.session.last_archive_error
+                              or ("Escuta pausada" if not self._voice_active
+                                  else "Pronto para conversar"))
+                    )
+                    spoken = (reply.outcome.success or
+                              reply.outcome.error_code == "RESOURCE_PRESSURE") and self._say_response(reply.text)
+                    if self._test_voice_reply_pending:
+                        self._test_voice_reply_pending = False
+                        if spoken:
+                            self._test_voice_speech_generation = self._speak_generation
+                        else:
+                            live_event("teste", "falhou", source="voz")
+                    if not spoken:
+                        self._start_listening()
+            else:
+                self._busy = False
+
+    def _watch_queue(self):
+        # Check only completed replies between UI ticks. Tk remains the sole
+        # consumer, and the normal poll handles voice, previews and shutdown.
+        self._queue_timer = None
+        if self._closing or not self._pending_questions:
+            return
+        if self._operation_kind == "chat" and not self._replies.empty():
+            self._drain_chat_replies()
+            self._dispatch_pending_question()
+        if self._pending_questions and not self._closing and self._queue_timer is None:
+            self._queue_timer = self.root.after(16, self._watch_queue)
+
+    def _stop_queue_watch(self):
+        if self._queue_timer is not None:
+            self.root.after_cancel(self._queue_timer)
+            self._queue_timer = None
+
     def _clear_pending_questions(self):
         if self._closing:
             return
         count = len(self._pending_questions)
         self._pending_questions.clear()
+        self._stop_queue_watch()
         self._refresh_queue_button()
         if not self._busy:
             self.suggest_button.configure(state="normal")
@@ -1177,6 +1252,8 @@ class DesktopWindow:
                 or self._permission_dialog is not None or not self._pending_questions):
             return
         message = self._pending_questions.popleft()
+        if not self._pending_questions:
+            self._stop_queue_watch()
         self._begin_chat(message, False, "texto", queued=True)
 
     def _send(self, event=None, *, advisory_only=False, channel="texto"):
@@ -1234,6 +1311,8 @@ class DesktopWindow:
                 self.status.configure(text="Fila cheia (8); sua mensagem permanece no campo.")
                 return "break"
             self._pending_questions.append(message)
+            if self._queue_timer is None:
+                self._queue_timer = self.root.after(16, self._watch_queue)
             self.input.delete("1.0", "end")
             self._refresh_composer_count()
             self._refresh_queue_button()
@@ -2406,60 +2485,7 @@ class DesktopWindow:
                         else:
                             live_event("teste", "falhou", source="voz")
         self._render_stream_preview()
-        while True:
-            try:
-                reply = self._replies.get_nowait()
-            except Empty:
-                break
-            cancelled = self._cancel_requested
-            if not self._closing:
-                elapsed_ms = int((monotonic() - self._operation_started) * 1000)
-                live_event("chat", "cancelado" if cancelled or reply.outcome.error_code == "CANCELLED"
-                           else "concluido" if reply.outcome.success else "falhou",
-                           source=self._chat_source, elapsed_ms=elapsed_ms)
-                if reply.outcome.tool_result is not None:
-                    tool_result = reply.outcome.tool_result
-                    live_event("ferramenta", "concluido" if tool_result.success else "falhou",
-                               tool=tool_result.tool_name)
-                committed = (not cancelled and reply.outcome.success
-                             and reply.outcome.error_code != "CANCELLED"
-                             and self._commit_preview(reply.text))
-                if not committed:
-                    self._clear_partial()
-                # A final reply is authoritative; discard any queued snapshot
-                # of that turn before a new request may start.
-                try:
-                    self._stream_text.get_nowait()
-                except Empty:
-                    pass
-                self._finish_operation()
-                if cancelled or reply.outcome.error_code == "CANCELLED":
-                    self._test_voice_reply_pending = False
-                    self._append("Nexus Core", "Solicitação cancelada.", "assistant")
-                    self.status.configure(text="Solicitação cancelada")
-                    self._start_listening()
-                else:
-                    if not committed:
-                        self._append("Nexus Core", reply.text, "assistant")
-                    if reply.outcome.tool_result is not None:
-                        self._remember_created_image(reply.outcome.tool_result)
-                    self.status.configure(
-                        text=(self.session.last_archive_error
-                              or ("Escuta pausada" if not self._voice_active
-                                  else "Pronto para conversar"))
-                    )
-                    spoken = (reply.outcome.success or
-                              reply.outcome.error_code == "RESOURCE_PRESSURE") and self._say_response(reply.text)
-                    if self._test_voice_reply_pending:
-                        self._test_voice_reply_pending = False
-                        if spoken:
-                            self._test_voice_speech_generation = self._speak_generation
-                        else:
-                            live_event("teste", "falhou", source="voz")
-                    if not spoken:
-                        self._start_listening()
-            else:
-                self._busy = False
+        self._drain_chat_replies()
         while True:
             try:
                 frame = self._camera_frames.get_nowait()
@@ -2515,6 +2541,7 @@ class DesktopWindow:
         self._save_desktop_preferences()
         self._closing = True
         self._pending_questions.clear()
+        self._stop_queue_watch()
         self._refresh_activity_badge()
         self._audio_level_label.configure(text="Entrada: desligada")
         self.microphone_indicator.show_peak(0, listening=False)

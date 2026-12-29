@@ -150,3 +150,21 @@ def test_close_discards_queued_questions_without_dispatch(ui):
     assert not window._pending_questions
     assert len(app.agent.calls) == 1
     assert app.agent.active == 0
+
+
+def test_queue_has_one_timer_and_clears_it_on_cancel(ui):
+    root, window, app = ui
+    send(window, "Explique redes")
+    spin(root, lambda: bool(app.agent.calls))
+    assert window._queue_timer is None
+    send(window, "Explique LAN")
+    timer = window._queue_timer
+    assert timer is not None
+    send(window, "Explique WAN")
+    assert window._queue_timer == timer
+    window._clear_pending_questions()
+    assert window._queue_timer is None
+    assert timer not in root.tk.call("after", "info")
+    app.agent.calls[0][2].set()
+    spin(root, lambda: not window._busy)
+    assert len(app.agent.calls) == 1
