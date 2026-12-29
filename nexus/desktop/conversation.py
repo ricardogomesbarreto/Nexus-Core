@@ -70,6 +70,25 @@ class ChatSession:
             self._archive = archive
             self.last_archive_error = None
 
+    def search_turns(self, query: str) -> str:
+        from nexus.desktop.memory_commands import folded
+        terms = set(folded(query).split())
+        if not terms:
+            return "Informe um termo de busca."
+        with self._lock:
+            turns = (self._archive.load() if self._archive else []) + self.history
+        results = []
+        seen = set()
+        for question, answer in reversed(turns):
+            pair = folded(question + "\n" + answer)
+            if pair in seen or not all(term in pair for term in terms):
+                continue
+            seen.add(pair)
+            results.append(f"Você · {question[:600]}\nNexus · {answer[:1600]}")
+            if len(results) == 5:
+                break
+        return "\n\n".join(results) or "Nenhuma conversa encontrada."
+
     def forget_context(self) -> None:
         """Clear volatile LLM context after the user clears stored history."""
         with self._lock:

@@ -223,6 +223,40 @@ class PostgreSQLMemoryStore:
 
         return self._transaction(action)
 
+    def get(self, memory_id: int) -> MemoryEntry | None:
+        key = self._positive_int(memory_id, "Identificador")
+
+        def action(cursor):
+            self._prune(cursor)
+            cursor.execute("SELECT id, content, created_at, expires_at FROM nexus_memories "
+                           "WHERE id = %s AND expires_at > CURRENT_TIMESTAMP", (key,))
+            row = cursor.fetchone()
+            self._audit(cursor, "SEARCH", memory_id=key, count=int(bool(row)))
+            return MemoryEntry.from_row(row) if row else None
+
+        return self._transaction(action)
+
+    def replace(self, memory_id: int, content: str) -> MemoryEntry | None:
+        """Retire the old ID atomically without extending retention."""
+        key = self._positive_int(memory_id, "Identificador")
+        text = self._validate_content(content)
+
+        def action(cursor):
+            self._prune(cursor)
+            cursor.execute("DELETE FROM nexus_memories WHERE id = %s AND "
+                           "expires_at > CURRENT_TIMESTAMP RETURNING expires_at", (key,))
+            row = cursor.fetchone()
+            if not row:
+                return None
+            cursor.execute("INSERT INTO nexus_memories (content, expires_at) VALUES (%s, %s) "
+                           "RETURNING id, content, created_at, expires_at", (text, row[0]))
+            entry = MemoryEntry.from_row(cursor.fetchone())
+            self._audit(cursor, "DELETE", memory_id=key, count=1)
+            self._audit(cursor, "ADD", memory_id=entry.id, count=1)
+            return entry
+
+        return self._transaction(action)
+
     def delete(self, memory_id: int) -> bool:
         identifier = self._positive_int(memory_id, "Identificador")
 

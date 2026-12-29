@@ -22,6 +22,7 @@ from nexus.desktop.conversation import ChatReply, ChatSession
 from nexus.desktop.preferences import (
     DesktopPreferences, DesktopPreferenceStore, PreferenceStoreError,
 )
+from nexus.desktop.memory_commands import command as memory_command, is_memory
 from nexus.desktop.chat_archive import ChatArchive, ChatArchiveError
 from nexus.desktop.connectivity_indicator import PassiveConnectivityWatcher
 from nexus.desktop.multimodal_status import MultimodalStatus
@@ -145,6 +146,7 @@ class DesktopWindow:
         self._stream_text: Queue[str] = Queue(maxsize=1)
         self._stream_start: str | None = None
         self._audio_events: Queue[tuple[str, str, int]] = Queue()
+        self._memory_results = Queue()
         self._vision_events: Queue[tuple[str, str, str]] = Queue()
         self._camera_frames: Queue[bytes] = Queue()
         self._network_events: Queue[str] = Queue()
@@ -826,6 +828,7 @@ class DesktopWindow:
             "Nexus Core — guia rápido",
             "Converse por texto ou voz quando o modelo local estiver disponível.\n\n"
             "• Imagem, tela e câmera exigem autorização por captura.\n"
+            "• Digite /memoria para consultar conversas e gerenciar memórias locais.\n"
             "• Edição de fotos e operações disponíveis de documento/PDF geram cópias novas.\n"
             "• Inspeção estática lê apenas arquivos autorizados.\n"
             "• Algumas conversões e operações em PDF exigem componentes locais opcionais.\n\n"
@@ -1132,6 +1135,35 @@ class DesktopWindow:
             return "break"
         if len(message) > ChatSession.MAX_MESSAGE:
             self.status.configure(text="Mensagem excede 4000 caracteres")
+            return "break"
+        if is_memory(message):
+            if channel != "texto" or advisory_only or self._busy or self._pending_questions:
+                self.status.configure(text="Use /memoria pelo teclado com a fila vazia.")
+                return "break"
+            parts = message.split(maxsplit=2)
+            op = parts[1].casefold() if len(parts) > 1 else ""
+            if op in {"apagar", "corrigir", "usar"}:
+                key = parts[2].split()[0] if len(parts) > 2 else "?"
+                detail = {
+                    "apagar": "A exclusão é permanente.",
+                    "corrigir": "O registro anterior será substituído.",
+                    "usar": "O conteúdo será enviado ao modelo local apenas nesta pergunta.",
+                }[op]
+                if not self.messagebox.askyesno("Memória local",
+                        f"Confirma {op} a memória {key[:18]}? {detail}", parent=self.root):
+                    return "break"
+            if self._closing or self._busy:
+                return "break"
+            self.input.delete("1.0", "end")
+            self._refresh_composer_count()
+            self._busy = True
+            self._operation_kind = "memory"
+            self._operation_started = monotonic()
+            if self._listening:
+                self._listen_generation += 1
+                self.recognizer.stop()
+            self.status.configure(text="Consultando memória local…")
+            self._start_worker(self._memory_worker, message)
             return "break"
         command = self._voice_command(message) if not advisory_only else None
         if self._busy or self._pending_questions:
@@ -2061,17 +2093,39 @@ class DesktopWindow:
             return
         self._show_partial(partial_text)
 
+    def _memory_worker(self, message):
+        try:
+            result = memory_command(message, self.session)
+        except ValueError:
+            result = "Confira o comando e o limite de 1.200 caracteres da memória."
+        except Exception:
+            result = "Memória indisponível. Confira o PostgreSQL local e a configuração do CORE."
+        self._memory_results.put(result)
+
     def _poll(self) -> None:
         self._refresh_network_status()
         self._refresh_activity_badge()
         # Prune completed workers on every GUI tick; otherwise a long-running
         # voice conversation would retain every prior thread indefinitely.
         self._workers_running()
+        if self._operation_kind == "memory":
+            try:
+                result = self._memory_results.get_nowait()
+            except Empty:
+                pass
+            else:
+                if self._closing:
+                    self._busy = False
+                else:
+                    self._finish_operation()
+                    self._append("Memória local", result, "assistant")
+                    self.status.configure(text="Consulta local finalizada")
+                    self._start_listening()
         # A stalled input stream must not leave an illuminated microphone.
         if self._mic_last_signal and monotonic() - self._mic_last_signal > 1.4:
             self.microphone_indicator.show_peak(0, listening=False)
             self._mic_last_signal = 0.0
-        if self._busy and not self._cancel_requested:
+        if self._busy and not self._cancel_requested and self._operation_kind != "memory":
             elapsed = int(monotonic() - self._operation_started)
             if elapsed >= 10:
                 # A changing label needs only one update per displayed second.
