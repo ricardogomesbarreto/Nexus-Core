@@ -43,7 +43,7 @@ def test_explicit_use_is_one_turn_only():
         assert not kwargs["allow_tools"]
         data = json.loads(prompt)
         assert data["mensagem_atual"] == "Explique DNS"
-        assert data["historico"][0]["usuario"] == "Use exemplos de redes"
+        assert data["memoria_autorizada"] == "Use exemplos de redes"
         return SimpleNamespace(content="Resposta")
 
     session = ChatSession(SimpleNamespace(run=run))
