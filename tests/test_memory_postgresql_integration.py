@@ -94,3 +94,40 @@ def test_explicit_memory_transaction_commits_and_survives_restart():
         assert store.search(key) == []
     finally:
         store.close()
+
+
+def test_memory_replacement_preserves_expiration_across_sessions():
+    store = PostgreSQLMemoryStore(memory_settings())
+    store.initialize()
+    try:
+        first = store.add("Prefiro respostas longas", 7)
+        second = store.replace(first.id, "Prefiro respostas breves")
+        assert second.id != first.id and second.expires_at == first.expires_at
+        assert store.replace(first.id, "Correção atrasada") is None
+    finally:
+        store.close()
+    reopened = PostgreSQLMemoryStore(memory_settings())
+    reopened.initialize()
+    try:
+        assert reopened.get(first.id) is None
+        assert reopened.get(second.id).content == "Prefiro respostas breves"
+        assert reopened.delete(second.id)
+        assert reopened.get(second.id) is None
+    finally:
+        reopened.close()
+
+
+def test_desktop_memory_explicit_commands_across_connections():
+    from nexus.desktop.memory_commands import command
+
+    marker = str(uuid4())
+
+    def execute(request):
+        return command("/memoria " + request, None, lambda _: PostgreSQLMemoryStore(memory_settings()))
+
+    key = execute("guardar " + marker).split()[1]
+    assert marker in execute("buscar " + marker)
+    revised = execute(f"corrigir {key} atualizado " + marker).split()[4].rstrip(".")
+    assert f"#{revised} · atualizado" in execute("buscar " + marker)
+    assert execute("apagar " + revised) == "Memória apagada."
+    assert marker not in execute("buscar " + marker)
