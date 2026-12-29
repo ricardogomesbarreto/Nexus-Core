@@ -269,3 +269,18 @@ def test_reset_during_stream_is_recoverable():
             payload={}, timeout=1, on_partial=lambda _: None, is_cancelled=lambda: False,
         )
     assert frames.closed
+
+
+def test_compacted_stream_keeps_all_prefixes_rc64(monkeypatch):
+    import io
+    import itertools
+    from nexus.models import ollama_transport as transport
+
+    data = b'{"response":"ab"}\n' * 4000 + b'{"response":"","done":true}\n'
+    monkeypatch.setattr(transport, "monotonic", itertools.count(0, .001).__next__)
+    previews = []
+    result = transport.OllamaTransport(opener=lambda *a, **k: io.BytesIO(data)).generate_stream(
+        payload={}, timeout=30, on_partial=previews.append, is_cancelled=lambda: False)
+    assert len(previews) > 2
+    assert all(b.startswith(a) and len(b) > len(a) for a, b in zip(previews, previews[1:]))
+    assert result["message"]["content"] == previews[-1] == "ab" * 4000

@@ -258,7 +258,11 @@ class OllamaTransport:
                     # Match the desktop poll interval. Joining on every token
                     # repeatedly copies a growing response during fast bursts.
                     if chunk and (published_chars == 0 or now >= next_preview):
-                        on_partial("".join(chunks))
+                        preview = "".join(chunks)
+                        # Retain the published prefix once instead of keeping
+                        # every token object alive until the final frame.
+                        chunks[:] = [preview]
+                        on_partial(preview)
                         published_chars = characters
                         next_preview = now + 0.080
         except HTTPError as exc:
