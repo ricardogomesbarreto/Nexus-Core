@@ -26,6 +26,11 @@ def _same_reply(left, right):
         return False
     if a == b:
         return True
+    # Bound the quadratic matcher on long output. Preserve exact comparisons.
+    if (max(len(aw), len(bw)) > 256 or max(len(a), len(b)) > 2000
+            or 2 * min(len(a), len(b)) < 0.92 * (len(a) + len(b))
+            or 2 * min(len(aw), len(bw)) < 0.85 * (len(aw) + len(bw))):
+        return False
     return (min(len(a), len(b)) >= 40
             and SequenceMatcher(None, aw, bw, autojunk=False).ratio() >= 0.85
             and SequenceMatcher(None, a, b).ratio() >= 0.92)
@@ -52,6 +57,7 @@ class ChatSession:
                 and 1 <= prompt_item_limit <= self.MAX_CONTEXT_ITEM):
             raise ValueError("Limites de contexto inválidos.")
         self.agent = agent
+        self.memory_id = None
         self.prompt_turn_limit = prompt_turn_limit
         self.prompt_item_limit = prompt_item_limit
         self._archive = archive
@@ -93,6 +99,7 @@ class ChatSession:
         """Clear volatile LLM context after the user clears stored history."""
         with self._lock:
             self.history.clear()
+            self.memory_id = None
             self._previous_was_advisory = False
 
     def close(self) -> None:
@@ -110,7 +117,7 @@ class ChatSession:
         self._cancelled.clear()
 
     def ask(self, message: str, *, advisory_only: bool = False,
-            on_partial=None, read_only: bool = False) -> ChatReply:
+            on_partial=None, read_only: bool = False, use_memory: bool = True) -> ChatReply:
         if not isinstance(message, str) or not message.strip():
             raise ValueError("Escreva uma mensagem antes de enviar.")
         if len(message) > self.MAX_MESSAGE:
@@ -131,6 +138,22 @@ class ChatSession:
             progress = ({"on_partial": on_partial} if on_partial is not None
                         and "on_partial" in signature(self.agent.run).parameters else {})
             local_reply = None if advisory_only else local_conversation_answer(message)
+            if (self.memory_id and use_memory and not advisory_only and local_reply is None
+                    and not cancelled()):
+                from nexus.agent.planner import _conversation_only
+                from nexus.desktop.memory_commands import relevant_memory, memory_prompt
+                if _conversation_only(prompt) or re.match(
+                        r"^(?:prepare|elabore|monte) (?:uma |um )?(?:aula|atividade|prova)\b",
+                        message.strip(), re.I):
+                    memory = relevant_memory(self, message)
+                    if memory and not cancelled():
+                        result = self.agent.run(memory_prompt(memory, message),
+                                                is_cancelled=cancelled, allow_tools=False, **progress)
+                        if cancelled():
+                            return ChatReply("Solicitação cancelada.", AgentOutcome(
+                                False, error_code="CANCELLED"))
+                        # No personalized reply in future prompts or optional archive.
+                        return ChatReply(self._describe(result), result)
             if local_reply is not None:
                 # Local answers never invoke the model or a system tool.
                 outcome = AgentOutcome(True, content=local_reply)
@@ -165,13 +188,18 @@ class ChatSession:
             if (not advisory_only and not self._previous_was_advisory
                     and outcome.success and outcome.content and outcome.tool_result is None
                     and local_reply is None and self.history and len(reply) >= 12):
-                old_question, old_reply = self.history[-1]
                 # A user can explicitly request the same text again.
                 repeat_requested = re.match(
                     r"^(?:nexus[,:]?\s+)?(?:repita|repetir|diga de novo|responda novamente|"
                     r"mostre novamente|leia novamente)\b", message.strip(), re.I)
-                if (not repeat_requested and _normalized(message) != _normalized(old_question)
-                        and _same_reply(reply, old_reply)):
+                recent = self.history[-3:]
+                current_key = _normalized(message)
+
+                def stale(candidate):
+                    return any(_same_reply(candidate, answer) for _, answer in recent)
+
+                if (not repeat_requested and all(current_key != _normalized(q) for q, _ in recent)
+                        and stale(reply)):
                     retry = self.agent.run(
                         json.dumps({"historico": [], "mensagem_atual": message},
                                    ensure_ascii=False),
@@ -183,7 +211,7 @@ class ChatSession:
                             AgentOutcome(False, error_code="CANCELLED"),
                         )
                     if (retry.success and retry.content and retry.tool_result is None
-                            and not _same_reply(retry.content, old_reply)):
+                            and not stale(retry.content)):
                         outcome = retry
                         reply = self._describe(outcome)
                     else:

@@ -1142,9 +1142,11 @@ class DesktopWindow:
                 return "break"
             parts = message.split(maxsplit=2)
             op = parts[1].casefold() if len(parts) > 1 else ""
-            if op in {"apagar", "corrigir", "usar"}:
+            if op in {"ativar", "apagar", "corrigir", "usar"}:
                 key = parts[2].split()[0] if len(parts) > 2 else "?"
                 detail = {
+                    "ativar": "O CORE consultará este registro nas perguntas de texto e poderá "
+                              "enviá-lo ao modelo local até você desativar ou fechar a sessão.",
                     "apagar": "A exclusão é permanente.",
                     "corrigir": "O registro anterior será substituído.",
                     "usar": "O conteúdo será enviado ao modelo local apenas nesta pergunta.",
@@ -1268,7 +1270,11 @@ class DesktopWindow:
                 except Full:
                     pass
         try:
-            reply = self.session.ask(message, advisory_only=advisory_only,
+            if self._chat_source != "texto" and getattr(self.session, "memory_id", None):
+                reply = self.session.ask(message, advisory_only=advisory_only,
+                                         on_partial=partial, use_memory=False)
+            else:
+                reply = self.session.ask(message, advisory_only=advisory_only,
                                      on_partial=partial, read_only=True) if queued else self.session.ask(
                                          message, advisory_only=advisory_only, on_partial=partial)
         except Exception:

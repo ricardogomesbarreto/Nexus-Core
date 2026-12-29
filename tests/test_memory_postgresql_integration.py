@@ -131,3 +131,39 @@ def test_desktop_memory_explicit_commands_across_connections():
     assert f"#{revised} · atualizado" in execute("buscar " + marker)
     assert execute("apagar " + revised) == "Memória apagada."
     assert marker not in execute("buscar " + marker)
+
+
+def test_session_preference_reaches_ollama_payload_and_stops_after_delete(monkeypatch):
+    from types import SimpleNamespace
+    from nexus.agent.planner import AgentPlanner
+    from nexus.desktop import memory_commands
+    from nexus.desktop.conversation import ChatSession
+    from nexus.models.ollama_provider import OllamaProvider
+
+    sent = []
+
+    def chat(*, payload, timeout):
+        sent.append(payload["messages"])
+        return {"model": "qwen3:1.7b", "done": True, "prompt_eval_count": 40, "eval_count": 4, "message": {"content": "Exemplo local."}}
+
+    config = memory_settings()
+    monkeypatch.setattr(memory_commands, "settings", config)
+    provider = OllamaProvider(model="qwen3:1.7b", transport=SimpleNamespace(chat=chat))
+    registry = SimpleNamespace()
+    agent = AgentPlanner(SimpleNamespace(generate=provider.generate), registry,
+                         SimpleNamespace(registry=registry))
+    session = ChatSession(agent)
+    store = PostgreSQLMemoryStore(config)
+    store.initialize()
+    try:
+        entry = store.add("Sou professor de informática.")
+        memory_commands.command(f"/memoria ativar {entry.id}", session)
+        assert session.ask("Prepare uma aula sobre redes").text == "Exemplo local."
+        assert entry.content in sent[0][-1]["content"]
+        assert not session.history
+        store.delete(entry.id)
+        session.ask("Como ensinar redes?")
+        assert len(sent) == 2 and session.memory_id is None
+        assert entry.content not in str(sent[1])
+    finally:
+        store.close()
