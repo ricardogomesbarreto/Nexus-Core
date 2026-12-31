@@ -3,6 +3,9 @@ import io
 import json
 import re
 import time
+import subprocess
+import sys
+from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -36,7 +39,13 @@ def main():
     provider.resource_budget = budget
     vision = LocalVision(Settings())
     font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 52)
-    for index, (color, color_pattern, question, number_pattern) in enumerate(CASES, 1):
+    cycles = CASES * 2
+    for index, (color, color_pattern, question, number_pattern) in enumerate(cycles, 1):
+        if index == len(CASES) + 1:
+            # Run real Piper synthesis and Vosk decoding between visual bursts.
+            subprocess.run([sys.executable, str(Path(__file__).with_name("vosk_4gb.py"))],
+                           check=True, timeout=90)
+            assert not loaded_models()
         started = time.monotonic()
         answer = provider.generate(ModelRequest(
             prompt=question,
@@ -77,7 +86,7 @@ def main():
                           "default_visual_model": visual["model"],
                           "all_references_matched": True,
                           "unloaded_between_operations": True}), flush=True)
-    print(json.dumps({"benchmark": "mixed_summary", "cycles": len(CASES),
+    print(json.dumps({"benchmark": "mixed_summary", "cycles": len(cycles),
                       "passed": True}), flush=True)
 
 

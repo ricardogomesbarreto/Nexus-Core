@@ -703,6 +703,11 @@ def test_rc32_camera_ocr_selects_better_contrast_pass(monkeypatch):
     calls = []
     def run(command, image, is_cancelled):
         calls.append(command)
+        if len(calls) == 2:
+            import io
+            from PIL import Image
+            with Image.open(io.BytesIO(image)) as retry:
+                assert retry.mode == "L"
         score = 35 if len(calls) == 1 else 92
         data = ("level\tpage_num\tblock_num\tpar_num\tline_num\tconf\ttext\n"
                 f"5\t1\t1\t1\t1\t{score}\tNEXUS\n").encode()
