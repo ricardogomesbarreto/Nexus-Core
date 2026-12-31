@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from nexus.models.ollama_transport import (
-    OllamaCancelledError, OllamaTimeoutError, OllamaTransport,
+    OllamaCancelledError, OllamaTimeoutError, OllamaTransport, OllamaInvalidJSONError,
 )
 
 
@@ -23,6 +23,9 @@ def stream_server():
             if mode != 'headers':
                 self.send_response(200)
                 self.end_headers()
+                if mode == "interrupted":
+                    self.wfile.write(b'{"message":{"content":"parte"},"response":"parte","done":false}\n')
+                    return
                 if mode == 'normal':
                     self.wfile.write(b'{"done":true,"message":{"content":"OK"},"response":"OK"}\n')
                     return
@@ -78,3 +81,18 @@ def test_blocked_read_expires(stream_server, mode):
         transport.chat_stream(payload={'model': mode}, timeout=0.25,
                               on_partial=pytest.fail, is_cancelled=lambda: False)
     assert stalled.is_set()
+
+
+@pytest.mark.parametrize("method", ["chat_stream", "generate_stream"])
+def test_reuse_after_midstream_disconnect_rc66(stream_server, method):
+    transport, _ = stream_server
+    seen = []
+    send = getattr(transport, method)
+    options = dict(timeout=2, on_partial=seen.append, is_cancelled=lambda: False)
+    with pytest.raises(OllamaInvalidJSONError):
+        send(payload={"model": "interrupted"}, **options)
+    assert seen == ["parte"]
+    response = send(payload={"model": "normal"}, **options)
+    assert response["message"]["content"] == "OK"
+    assert seen == ["parte", "OK"]
+    assert not any(t.name == "nexus-stream-watch" for t in threading.enumerate())

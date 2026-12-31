@@ -10,6 +10,8 @@ from threading import RLock
 
 import psycopg
 
+from nexus.database.recovery import reconnect_if_closed, rollback_or_close
+
 from nexus.config.settings import Settings
 from nexus.database.errors import DatabaseConfigurationError, DatabaseLifecycleError
 
@@ -57,22 +59,25 @@ class PostgreSQLMemoryStore:
     def initialized(self) -> bool:
         return self._connection is not None
 
+    def _connect(self):
+        s = self._settings
+        try:
+            return psycopg.connect(
+                host=s.database_host,
+                port=s.database_port,
+                dbname=s.database_name,
+                user=s.database_user,
+                password=s.database_password,
+                connect_timeout=s.database_connect_timeout,
+            )
+        except psycopg.Error as exc:
+            raise MemoryStoreError("Não foi possível conectar ao PostgreSQL local.") from exc
+
     def initialize(self) -> None:
         with self._lock:
             if self._connection is not None:
                 raise DatabaseLifecycleError("Memória já foi inicializada.")
-            s = self._settings
-            try:
-                conn = psycopg.connect(
-                    host=s.database_host,
-                    port=s.database_port,
-                    dbname=s.database_name,
-                    user=s.database_user,
-                    password=s.database_password,
-                    connect_timeout=s.database_connect_timeout,
-                )
-            except psycopg.Error as exc:
-                raise MemoryStoreError("Não foi possível conectar ao PostgreSQL local.") from exc
+            conn = self._connect()
             try:
                 with conn.cursor() as cursor:
                     cursor.execute(
@@ -107,7 +112,7 @@ class PostgreSQLMemoryStore:
                     )
                 conn.commit()
             except psycopg.Error as exc:
-                conn.rollback()
+                rollback_or_close(conn)
                 conn.close()
                 raise MemoryStoreError("Não foi possível inicializar o schema de memórias.") from exc
             self._connection = conn
@@ -137,16 +142,17 @@ class PostgreSQLMemoryStore:
         with self._lock:
             if self._connection is None:
                 raise DatabaseLifecycleError("Memória não foi inicializada.")
+            self._connection = reconnect_if_closed(self._connection, self._connect)
             try:
                 with self._connection.cursor() as cursor:
                     result = callback(cursor)
                 self._connection.commit()
                 return result
             except psycopg.Error as exc:
-                self._connection.rollback()
+                rollback_or_close(self._connection)
                 raise MemoryStoreError("Falha na operação de memória PostgreSQL.") from exc
             except Exception:
-                self._connection.rollback()
+                rollback_or_close(self._connection)
                 raise
 
     @staticmethod

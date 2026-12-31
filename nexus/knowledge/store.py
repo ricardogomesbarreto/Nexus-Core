@@ -12,6 +12,8 @@ from threading import RLock
 
 import psycopg
 
+from nexus.database.recovery import reconnect_if_closed, rollback_or_close
+
 from nexus.config.settings import Settings
 from nexus.database.errors import DatabaseConfigurationError, DatabaseLifecycleError
 from nexus.security.paths import PathSecurity
@@ -72,20 +74,23 @@ class PostgreSQLKnowledgeBase:
     def initialized(self) -> bool:
         return self._connection is not None
 
+    def _connect(self):
+        cfg = self._settings
+        try:
+            return psycopg.connect(
+                host=cfg.database_host, port=cfg.database_port,
+                dbname=cfg.database_name, user=cfg.database_user,
+                password=cfg.database_password,
+                connect_timeout=cfg.database_connect_timeout,
+            )
+        except psycopg.Error as exc:
+            raise KnowledgeStoreError("Conexão local PostgreSQL indisponível.") from exc
+
     def initialize(self) -> None:
         with self._lock:
             if self._connection is not None:
                 raise DatabaseLifecycleError("Base de conhecimento já inicializada.")
-            cfg = self._settings
-            try:
-                conn = psycopg.connect(
-                    host=cfg.database_host, port=cfg.database_port,
-                    dbname=cfg.database_name, user=cfg.database_user,
-                    password=cfg.database_password,
-                    connect_timeout=cfg.database_connect_timeout,
-                )
-            except psycopg.Error as exc:
-                raise KnowledgeStoreError("Conexão local PostgreSQL indisponível.") from exc
+            conn = self._connect()
             try:
                 with conn.cursor() as cursor:
                     cursor.execute("""
@@ -126,7 +131,7 @@ class PostgreSQLKnowledgeBase:
                     """)
                 conn.commit()
             except psycopg.Error as exc:
-                conn.rollback()
+                rollback_or_close(conn)
                 conn.close()
                 raise KnowledgeStoreError("Falha ao inicializar esquema PostgreSQL de conhecimento.") from exc
             self._connection = conn
@@ -159,16 +164,17 @@ class PostgreSQLKnowledgeBase:
         with self._lock:
             if self._connection is None:
                 raise DatabaseLifecycleError("Base de conhecimento não inicializada.")
+            self._connection = reconnect_if_closed(self._connection, self._connect)
             try:
                 with self._connection.cursor() as cursor:
                     value = callback(cursor)
                 self._connection.commit()
                 return value
             except psycopg.Error as exc:
-                self._connection.rollback()
+                rollback_or_close(self._connection)
                 raise KnowledgeStoreError("Falha na operação de conhecimento PostgreSQL.") from exc
             except Exception:
-                self._connection.rollback()
+                rollback_or_close(self._connection)
                 raise
 
     @staticmethod

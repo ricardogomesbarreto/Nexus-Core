@@ -7,6 +7,8 @@ from threading import RLock
 
 import psycopg
 
+from nexus.database.recovery import reconnect_if_closed, rollback_or_close
+
 from nexus.config.settings import Settings
 from nexus.database.errors import DatabaseConfigurationError, DatabaseLifecycleError
 
@@ -61,19 +63,22 @@ class PostgreSQLNotes:
             raise NoteError("Limite de anotações inválido (1 a 50).")
         return value
 
+    def _connect(self):
+        s = self._settings
+        try:
+            return psycopg.connect(
+                host=s.database_host, port=s.database_port, dbname=s.database_name,
+                user=s.database_user, password=s.database_password,
+                connect_timeout=s.database_connect_timeout,
+            )
+        except psycopg.Error as exc:
+            raise NoteError("PostgreSQL local indisponível para anotações.") from exc
+
     def initialize(self):
         with self._lock:
             if self._connection is not None:
                 raise DatabaseLifecycleError("Anotações já inicializadas.")
-            s = self._settings
-            try:
-                conn = psycopg.connect(
-                    host=s.database_host, port=s.database_port, dbname=s.database_name,
-                    user=s.database_user, password=s.database_password,
-                    connect_timeout=s.database_connect_timeout,
-                )
-            except psycopg.Error as exc:
-                raise NoteError("PostgreSQL local indisponível para anotações.") from exc
+            conn = self._connect()
             try:
                 with conn.cursor() as cursor:
                     cursor.execute("""
@@ -91,7 +96,7 @@ class PostgreSQLNotes:
                     """)
                 conn.commit()
             except psycopg.Error as exc:
-                conn.rollback()
+                rollback_or_close(conn)
                 conn.close()
                 raise NoteError("Falha ao preparar anotações locais.") from exc
             self._connection = conn
@@ -106,16 +111,17 @@ class PostgreSQLNotes:
         with self._lock:
             if self._connection is None:
                 raise DatabaseLifecycleError("Anotações não inicializadas.")
+            self._connection = reconnect_if_closed(self._connection, self._connect)
             try:
                 with self._connection.cursor() as cursor:
                     result = callback(cursor)
                 self._connection.commit()
                 return result
             except psycopg.Error as exc:
-                self._connection.rollback()
+                rollback_or_close(self._connection)
                 raise NoteError("Falha na operação de anotações PostgreSQL.") from exc
             except Exception:
-                self._connection.rollback()
+                rollback_or_close(self._connection)
                 raise
 
     def create(self, title: str, body: str) -> Note:
