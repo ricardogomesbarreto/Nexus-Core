@@ -117,7 +117,12 @@ class LocalVision:
                     if raw.format == "JPEG" and max(raw.size) > edge:
                         # JPEG can decode at reduced resolution. For notebook
                         # cameras this avoids full-resolution RGB allocations.
-                        raw.draft("RGB", (edge, edge))
+                        # JPEG uses the smaller of both axis reduction ratios.
+                        # Match the aspect ratio without decoding below the target.
+                        longest = max(width, height)
+                        target = tuple(max(1, (side * edge + longest - 1) // longest)
+                                       for side in (width, height))
+                        raw.draft("RGB", target)
                     raw.load()
                     # A square bounding box is invariant under EXIF rotations.
                     # Shrink before transposing to avoid a second full-size frame.
@@ -576,9 +581,10 @@ class LocalVision:
                 from PIL import Image, ImageOps
                 check_cancelled()
                 with Image.open(io.BytesIO(normalized)) as frame:
-                    enhanced = ImageOps.autocontrast(frame.convert("L"), cutoff=1).convert("RGB")
+                    enhanced = ImageOps.autocontrast(frame.convert("L"), cutoff=1)
                     buffer = io.BytesIO()
-                    enhanced.save(buffer, format="PNG")
+                    with enhanced:
+                        enhanced.save(buffer, format="PNG")
                 try:
                     second = self._run_ocr(
                         [binary, "stdin", "stdout", "-l", "por+eng", "--psm", "6", "tsv"],
