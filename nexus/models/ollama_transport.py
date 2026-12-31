@@ -112,6 +112,9 @@ class OllamaTransport:
                 "Ollama indisponível"
             ) from exc
 
+        except (HTTPException, OSError) as exc:
+            raise OllamaUnavailableError("Comunicação com o Ollama interrompida.") from exc
+
         if len(body) > self.MAX_CHAT_RESPONSE_BYTES:
             raise OllamaInvalidJSONError("Resposta do Ollama excedeu o limite de tamanho")
 
@@ -299,7 +302,7 @@ class OllamaTransport:
                 raw = response.read(512 * 1024 + 1)
         except HTTPError as exc:
             raise OllamaHTTPError(f"Ollama respondeu HTTP {exc.code}", status_code=exc.code) from exc
-        except (TimeoutError, URLError, OSError) as exc:
+        except (HTTPException, TimeoutError, URLError, OSError) as exc:
             raise OllamaUnavailableError("Ollama local indisponível.") from exc
         if len(raw) > 512 * 1024:
             raise OllamaInvalidJSONError("Lista de modelos excedeu o limite.")

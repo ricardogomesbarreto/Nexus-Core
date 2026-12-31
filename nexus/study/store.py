@@ -11,6 +11,8 @@ from threading import RLock
 
 import psycopg
 
+from nexus.database.recovery import reconnect_if_closed, rollback_or_close
+
 from nexus.config.settings import Settings
 from nexus.database.errors import DatabaseConfigurationError, DatabaseLifecycleError
 
@@ -48,20 +50,23 @@ class PostgreSQLStudyCards:
         self._connection = None
         self._lock = RLock()
 
+    def _connect(self):
+        s = self._settings
+        try:
+            return psycopg.connect(
+                host=s.database_host, port=s.database_port,
+                dbname=s.database_name, user=s.database_user,
+                password=s.database_password,
+                connect_timeout=s.database_connect_timeout,
+            )
+        except psycopg.Error as exc:
+            raise StudyError("PostgreSQL local indisponível para estudo.") from exc
+
     def initialize(self) -> None:
         with self._lock:
             if self._connection is not None:
                 raise DatabaseLifecycleError("Estudo já inicializado.")
-            s = self._settings
-            try:
-                connection = psycopg.connect(
-                    host=s.database_host, port=s.database_port,
-                    dbname=s.database_name, user=s.database_user,
-                    password=s.database_password,
-                    connect_timeout=s.database_connect_timeout,
-                )
-            except psycopg.Error as exc:
-                raise StudyError("PostgreSQL local indisponível para estudo.") from exc
+            connection = self._connect()
             try:
                 with connection.cursor() as cursor:
                     cursor.execute("""
@@ -82,7 +87,7 @@ class PostgreSQLStudyCards:
                                    "ON nexus_study_cards (due_at, id)")
                 connection.commit()
             except psycopg.Error as exc:
-                connection.rollback()
+                rollback_or_close(connection)
                 connection.close()
                 raise StudyError("Prepare a biblioteca local antes dos cartões de estudo.") from exc
             self._connection = connection
@@ -114,16 +119,17 @@ class PostgreSQLStudyCards:
         with self._lock:
             if self._connection is None:
                 raise DatabaseLifecycleError("Estudo não inicializado.")
+            self._connection = reconnect_if_closed(self._connection, self._connect)
             try:
                 with self._connection.cursor() as cursor:
                     result = callback(cursor)
                 self._connection.commit()
                 return result
             except psycopg.Error as exc:
-                self._connection.rollback()
+                rollback_or_close(self._connection)
                 raise StudyError("Falha na operação de estudo PostgreSQL.") from exc
             except Exception:
-                self._connection.rollback()
+                rollback_or_close(self._connection)
                 raise
 
     @staticmethod
