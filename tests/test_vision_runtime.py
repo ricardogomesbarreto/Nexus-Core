@@ -666,7 +666,7 @@ def test_camera_text_uses_native_detail_and_sparse_segmentation(monkeypatch):
     def run(command, image, is_cancelled):
         assert command[-3:] in (["--psm", "11", "tsv"], ["--psm", "6", "tsv"])
         with Image.open(io.BytesIO(image)) as photo:
-            assert photo.mode == "RGB"
+            assert photo.mode == ("RGB" if command[-2] == "11" else "L")
         return subprocess.CompletedProcess(command, 0, stdout=(
             b"level\tpage_num\tblock_num\tpar_num\tline_num\tconf\ttext\n"
             b"5\t1\t1\t1\t1\t90\tNEXUS\n"

@@ -23,7 +23,7 @@ def test_large_jpeg_uses_reduced_decoder_before_rgb(monkeypatch):
 
     monkeypatch.setattr(JpegImageFile, "draft", tracked)
     normalized = LocalVision._normalize_image(buffer.getvalue(), max_edge=768)
-    assert calls == [("RGB", (768, 768), (3000, 2400))]
+    assert calls == [("RGB", (768, 615), (3000, 2400))]
     with Image.open(BytesIO(normalized)) as output:
         assert max(output.size) <= 768
         assert output.convert("RGB").getpixel((2, 2))[0] > 100
