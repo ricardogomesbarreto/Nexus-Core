@@ -91,6 +91,7 @@ def main():
         idle_samples = []
         submitted = {}
         ui_max = 0.0
+        slowest_tick = {}
         total_start = time.monotonic()
         for offset in range(0, len(QUESTIONS), 5):
             burst = QUESTIONS[offset:offset+5]
@@ -101,10 +102,21 @@ def main():
             assert len(window._pending_questions) == 4
             deadline = time.monotonic() + 120
             previous = time.monotonic()
+            previous_cpu = time.thread_time()
             while window._busy or window._pending_questions:
+                before_update = time.monotonic()
                 root.update()
                 now = time.monotonic()
-                ui_max = max(ui_max, now-previous)
+                cpu_now = time.thread_time()
+                if now - previous > ui_max:
+                    ui_max = now - previous
+                    slowest_tick = {
+                        "burst": offset // 5 + 1,
+                        "before_tk_ms": round(1000 * (before_update - previous), 3),
+                        "tk_update_ms": round(1000 * (now - before_update), 3),
+                        "ui_thread_cpu_ms": round(1000 * (cpu_now - previous_cpu), 3),
+                    }
+                previous_cpu = cpu_now
                 previous = now
                 assert now < deadline, "Burst deadline exceeded"
                 time.sleep(0.01)
@@ -136,6 +148,7 @@ def main():
             "queue_wait_p95_s": round(p95(waits), 3),
             "max_ui_tick_s": round(ui_max, 3), "idle_anon_baseline_bytes": baseline,
             "idle_anon_samples_bytes": idle_samples,
+            "slowest_tick": slowest_tick,
             "peak_bytes": int(Path("/sys/fs/cgroup/memory.peak").read_text()),
             "total_elapsed_s": round(time.monotonic()-total_start, 3),
         }
