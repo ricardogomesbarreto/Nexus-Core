@@ -265,12 +265,18 @@ def test_continuous_recognizer_retries_noisy_input_without_words_before_thirty_s
         Model=lambda path: object(), KaldiRecognizer=Decoder))
     monkeypatch.setattr(voice_module.shutil, "which", lambda name: "/usr/bin/arecord")
     process = FakeProcess(["arecord"], audio=array("h", [8000] * 100000).tobytes())
+    class TrackedStream(io.BytesIO):
+        def close(self):
+            self.bytes_read = self.tell()
+            super().close()
+
+    process.stdout = TrackedStream(process.audio)
     process.returncode = None
     monkeypatch.setattr(voice_module.subprocess, "Popen", lambda *a, **k: process)
     clock = iter(i * .25 for i in range(1000))
     monkeypatch.setattr(voice_module, "monotonic", lambda: next(clock))
     assert LocalRecognizer(model_dir).recognize_continuous() == ""
-    assert process.stdout.tell() < len(process.audio)  # Ended without reading 30s.
+    assert process.stdout.closed and process.stdout.bytes_read < len(process.audio)  # Ended without reading 30s.
     assert process.terminated
 
 
@@ -544,3 +550,39 @@ def test_fragmented_pcm_requires_confirmed_speech(monkeypatch, tmp_path, final):
     assert LocalRecognizer(tmp_path).recognize_continuous(on_audio_level=levels.append) == final
     assert b"".join(received) == b"\x00\x00\x00\x70\x00\x00"
     assert levels == [0, LocalRecognizer.peak_level(b"\x00\x70")]
+
+
+@pytest.mark.parametrize("cancel_on_result", [True, False])
+def test_rc67_quiet_voice_and_cancel_during_result(monkeypatch, tmp_path, cancel_on_result):
+    from threading import Event
+
+    cancelled = Event()
+    process = FakeProcess(["pw-record"], audio=bytes(80000))
+    process.returncode = None
+    reads = []
+
+    class Decoder:
+        def AcceptWaveform(self, data):
+            reads.append(len(data))
+            return cancel_on_result
+
+        def Result(self):
+            cancelled.set()
+            return json.dumps({"text": "texto cancelado"})
+
+        def PartialResult(self):
+            return json.dumps({"partial": "hipótese"})
+
+        def FinalResult(self):
+            return json.dumps({"text": "fala confirmada"})
+
+    monkeypatch.setitem(sys.modules, "vosk", types.SimpleNamespace(
+        Model=lambda path: object(), KaldiRecognizer=lambda *args: Decoder()))
+    monkeypatch.setattr(voice_module.shutil, "which", lambda name: "/usr/bin/arecord")
+    monkeypatch.setattr(voice_module.subprocess, "Popen", lambda *a, **k: process)
+    tick = iter(i * .2 for i in range(200))
+    monkeypatch.setattr(voice_module, "monotonic", lambda: next(tick))
+    result = LocalRecognizer(tmp_path).recognize_continuous(cancelled.is_set)
+    assert result == ("" if cancel_on_result else "fala confirmada")
+    assert 1 <= len(reads) <= 4
+    assert process.terminated and process.stdout.closed

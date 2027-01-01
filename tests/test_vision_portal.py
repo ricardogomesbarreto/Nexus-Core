@@ -173,3 +173,14 @@ def test_portal_preserves_visible_detail_only(tmp_path, monkeypatch):
     with Image.open(io.BytesIO(LocalVision(Settings()).selected_screen())) as result:
         assert result.getpixel((1, 1)) == (255, 255, 255)
         assert result.getpixel((0, 0)) == (0, 0, 0)
+
+
+def test_rc67_wayland_session_with_xwayland_uses_monitor_chooser(monkeypatch):
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.setenv("XDG_SESSION_TYPE", "wayland")
+    monkeypatch.setenv("DISPLAY", ":1")
+    vision = LocalVision(Settings())
+    calls = []
+    monkeypatch.setattr(vision, "selected_screen", lambda *, window: calls.append(window) or b"ok")
+    assert vision.screen() == b"ok"
+    assert calls == [False]

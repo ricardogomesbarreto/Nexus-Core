@@ -1930,8 +1930,9 @@ class DesktopWindow:
                     self._vision_notice("A câmera escolhida não está mais disponível.")
                     return
             label = f"câmera {selection}"
-        elif source in ("screen", "window") and os.environ.get("WAYLAND_DISPLAY"):
-            label = "janela selecionada pelo portal"
+        elif source in ("screen", "window") and LocalVision.is_wayland_session():
+            label = ("janela selecionada pelo portal" if source == "window"
+                     else "tela selecionada pelo portal")
         # The Camera button is a direct request to open a camera. Use a
         # useful default question so it does not stall behind a text dialog.
         question = (LocalVision.DEFAULT_PROMPT if source == "camera" else
@@ -2339,6 +2340,10 @@ class DesktopWindow:
             if error:
                 self._stop_live_camera()
                 self._vision_notice(error)
+            elif frame is None and self._live_camera_sequence:
+                self._live_camera_label.configure(image="", text="Aguardando imagem válida…")
+                self._live_camera_label.image = None
+                self._live_camera_sequence = 0
             elif frame is not None and sequence != self._live_camera_sequence:
                 first_frame = self._live_camera_sequence == 0
                 self._live_camera_sequence = sequence

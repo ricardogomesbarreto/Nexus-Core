@@ -102,24 +102,26 @@ class CameraStream:
                     frame = bytes(buffer[:end + 2])
                     del buffer[:end + 2]
                     if len(frame) <= self.MAX_FRAME_BYTES:
-                        # Check exposure off the Tk thread, only during startup.
-                        # Rejected frames never renew the startup deadline.
-                        if not self._sequence:
-                            try:
-                                if LocalVision._camera_frame_is_dark(frame):
-                                    startup_error = (
-                                        "A câmera enviou uma imagem preta. Confira a tampa "
-                                        "de privacidade e a iluminação."
-                                    )
-                                    continue
-                            except (OSError, ValueError):
-                                startup_error = "A câmera enviou uma imagem incompleta. Tente novamente."
-                                continue
-                            except ImportError:
-                                with self._lock:
-                                    self._error = "Instale Pillow para exibir a câmera."
-                                return
-                            startup_error = None
+                        # A shutter may close or the camera may lose exposure
+                        # after startup. Never keep a stale picture available.
+                        try:
+                            dark = LocalVision._camera_frame_is_dark(frame)
+                        except (OSError, ValueError):
+                            startup_error = "A câmera enviou uma imagem incompleta. Tente novamente."
+                        except ImportError:
+                            with self._lock:
+                                self._error = "Instale Pillow para exibir a câmera."
+                            return
+                        else:
+                            startup_error = (
+                                "A câmera enviou uma imagem preta. Confira a tampa "
+                                "de privacidade e a iluminação."
+                            ) if dark else None
+                        if startup_error:
+                            with self._lock:
+                                self._frame = None
+                                self._frame_at = 0.0
+                            continue
                         with self._lock:
                             # stop() may return while this worker is still
                             # unwinding. Never publish a private frame then.
