@@ -68,6 +68,18 @@ def test_live_stream_keeps_only_latest_frame_and_stops(monkeypatch):
         while stream.latest()[0] < 2 and time.monotonic() < deadline:
             time.sleep(0.01)
         assert stream.latest() == (2, last, None)
+        for rejected in (jpeg("black"), b"\xff\xd8broken\xff\xd9"):
+            before = stream.latest()[0]
+            os.write(write_fd, rejected)
+            deadline = time.monotonic() + 2
+            while stream.latest()[1] is not None and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert stream.latest() == (before, None, None)
+            os.write(write_fd, first)
+            deadline = time.monotonic() + 2
+            while stream.latest()[0] == before and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert stream.latest() == (before + 1, first, None)
     finally:
         stream.stop()
         os.close(write_fd)

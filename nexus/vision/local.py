@@ -217,8 +217,14 @@ class LocalVision:
         except (subprocess.TimeoutExpired, OSError) as exc:
             raise VisionError("Captura local falhou ou ultrapassou o tempo limite.") from exc
 
+    @staticmethod
+    def is_wayland_session() -> bool:
+        return bool(os.environ.get("WAYLAND_DISPLAY")) or (
+            os.environ.get("XDG_SESSION_TYPE", "").strip().lower() == "wayland"
+        )
+
     def screen(self) -> bytes:
-        if os.environ.get("WAYLAND_DISPLAY"):
+        if self.is_wayland_session():
             # The Tela button asks for a screen/monitor, not a window-only
             # capture. Legacy portals support the interactive chooser only.
             return self.selected_screen(window=False)

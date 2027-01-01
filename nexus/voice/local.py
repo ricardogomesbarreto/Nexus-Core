@@ -523,6 +523,8 @@ class LocalRecognizer(_StoppableProcess):
                     if cancelled():
                         return ""
                     text = json.loads(decoder.Result()).get("text", "")
+                    if cancelled():
+                        return ""
                     if isinstance(text, str) and text.strip():
                         return text.strip()[:4000]
                 partial_result = getattr(decoder, "PartialResult", None)
@@ -531,6 +533,13 @@ class LocalRecognizer(_StoppableProcess):
                     if isinstance(partial, str) and partial.strip() and partial != partial_text:
                         partial_text = partial
                         last_partial_change = now
+                        # A quiet voice may produce words below the meter threshold.
+                        # A changing hypothesis can start the pause timer, but
+                        # only a final transcript may reach the conversation.
+                        if not speech_started:
+                            speech_started_at = now
+                        speech_started = True
+                        last_voice = now
                 paused = speech_started and now - last_voice >= self.END_OF_SPEECH_SECONDS
                 stable = partial_text and now - last_partial_change >= 2.5
                 noisy = (speech_started and not partial_text
@@ -557,4 +566,8 @@ class LocalRecognizer(_StoppableProcess):
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait(timeout=2)
-            self._clear_process(process)
+            try:
+                if hasattr(process.stdout, "close"):
+                    process.stdout.close()
+            finally:
+                self._clear_process(process)
