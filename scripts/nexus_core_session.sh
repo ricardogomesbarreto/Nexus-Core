@@ -215,17 +215,28 @@ else
         if [[ "$current_identity" != "$identity" ]]; then continue; fi
         printf '[SERVIÇO] Parando instância iniciada pelo Nexus: %s\n' "$unit"
         if [[ "$scope" == user ]]; then
-          if ! systemctl --user stop "$unit"; then printf '%s\t%s\t%s\n' "$scope" "$unit" "$identity" >> "$remaining"; fi
+          if ! systemctl --user stop "$unit"; then printf '%s\t%s\t%s\n' "$scope" "$unit" "$identity" >> "$remaining"; continue; fi
         else
           if [[ "${NEXUS_STOP_NONINTERACTIVE:-0}" == 1 ]]; then
             if ! sudo -n systemctl stop "$unit"; then
               printf '[SERVIÇO] Sem autorização sudo em cache para parar %s; rode stop manualmente.\n' "$unit" >&2
               printf '%s\t%s\t%s\n' "$scope" "$unit" "$identity" >> "$remaining"
+              continue
             fi
           elif ! sudo systemctl stop "$unit"; then
             printf '%s\t%s\t%s\n' "$scope" "$unit" "$identity" >> "$remaining"
+            continue
           fi
         fi
+        # A successful command alone does not prove the service stopped.
+        if service_active "$scope" "$unit"; then
+          latest="$(invocation_id "$scope" "$unit")"
+          if [[ -n "$latest" && "$latest" != "$identity" ]]; then continue; fi
+        else
+          active_status=$?
+          if [[ "$active_status" == 3 ]]; then continue; fi
+        fi
+        printf '%s\t%s\t%s\n' "$scope" "$unit" "$identity" >> "$remaining"
       else
         active_status=$?
         if [[ "$active_status" != 3 ]]; then

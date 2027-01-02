@@ -194,6 +194,13 @@ def _stop_owned_services() -> bool:
             if (result.returncode != 0 and scope == "system"
                     and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
                     and shutil.which("pkexec") and shutil.which("systemctl")):
+                # The original unit may have restarted since the sudo attempt.
+                latest = _invocation(scope, unit)
+                if not latest:
+                    failed.append(line)
+                    continue
+                if latest != identity:
+                    continue
                 result = subprocess.run([shutil.which("pkexec"),
                                          shutil.which("systemctl"), "stop", unit],
                                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -203,6 +210,13 @@ def _stop_owned_services() -> bool:
                 print(f"[NEXUS] Não foi possível parar {unit} automaticamente; "
                       "use bash scripts/nexus_core_session.sh stop no terminal.", file=sys.stderr)
             else:
+                status = _systemctl(scope, "is-active", "--quiet", unit).returncode
+                if status != 3:
+                    latest = _invocation(scope, unit) if status == 0 else ""
+                    if not latest or latest == identity:
+                        failed.append(line)
+                        print(f"[NEXUS] Parada de {unit} não confirmada.", file=sys.stderr)
+                    continue
                 print(f"[NEXUS] Serviço iniciado pelo Nexus encerrado: {unit}")
         except (OSError, subprocess.TimeoutExpired):
             failed.append(line)

@@ -102,12 +102,12 @@ def test_graphical_authorization_stops_service_after_sudo_cache_expires(tmp_path
         if "show" in args:
             return subprocess.CompletedProcess(args, 0, "b" * 32 + "\n")
         if "is-active" in args:
-            return subprocess.CompletedProcess(args, 0, "")
+            return subprocess.CompletedProcess(args, 3 if any(c[0] == "/usr/bin/pkexec" for c in commands) else 0, "")
         return subprocess.CompletedProcess(args, 1 if args[0] == "sudo" else 0, "")
 
     monkeypatch.setattr(services.subprocess, "run", run)
     assert services.stop_owned_services()
-    assert commands[-2:] == [["sudo", "-n", "systemctl", "stop", "ollama.service"],
+    assert [cmd for cmd in commands if "stop" in cmd] == [["sudo", "-n", "systemctl", "stop", "ollama.service"],
                             ["/usr/bin/pkexec", "/usr/bin/systemctl", "stop", "ollama.service"]]
     assert not state.exists()
 
