@@ -610,24 +610,45 @@ def install_managed_python():
 def _install_managed_python_locked(home: Path):
     from nexus.config.settings import settings
     from nexus.updates.manager import (
-        _private_directory, _switch_current, managed_home,
+        _private_directory, _switch_current, _checked_current, _activation_intent_file,
     )
     versions = _private_directory(home / "versions")
     target = versions / ("v" + settings.version)
     if target.is_symlink():
         raise RuntimeError("Ambiente de instalação inseguro.")
-    if not target.exists():
-        venv.create(target, with_pip=True, symlinks=False)
-    # The launcher must never execute a runtime from a public folder.
-    target.chmod(0o700)
+    marker = _activation_intent_file(home)
+    if marker.exists() or marker.is_symlink():
+        raise RuntimeError("Ativação interrompida. Execute o reparo antes de instalar.")
+    current = home / "current"
+    active = _checked_current(home) if current.exists() or current.is_symlink() else None
     python = target / "bin/python"
-    # Regular local package install: unlike pip -e, it does not depend on
-    # keeping the development checkout in the same filesystem location.
-    _run(
-        [str(python), "-m", "pip", "install", "--disable-pip-version-check",
-         "--no-input", str(ROOT) + "[voice,vision,maps]"],
-        timeout=600, cwd=ROOT,
-    )
+    if target.exists():
+        # Never run pip install into a selected runtime or a rollback slot.
+        if (active != target.resolve() or (target / "bin").is_symlink()
+                or python.is_symlink() or target.stat().st_mode & 0o077):
+            raise RuntimeError("Versão já existente ou insegura. Confira a instalação gerenciada.")
+        _verify_candidate(python, home, settings.version)
+        return home
+
+    # Only clean a directory we created, before activation can write its journal.
+    target.mkdir(mode=0o700)
+    try:
+        venv.create(target, with_pip=True, symlinks=False)
+        _run(
+            [str(python), "-m", "pip", "install", "--disable-pip-version-check",
+             "--no-input", str(ROOT) + "[voice,vision,maps]"],
+            timeout=600, cwd=ROOT,
+        )
+        _verify_candidate(python, home, settings.version)
+    except BaseException:
+        if not target.is_symlink():
+            shutil.rmtree(target, ignore_errors=True)
+        raise
+    _switch_current(home, target)
+    return home
+
+
+def _verify_candidate(python: Path, home: Path, version: str) -> None:
     from nexus.updates.verification import (
         validate_platform_report, validate_version_output,
     )
@@ -637,7 +658,7 @@ def _install_managed_python_locked(home: Path):
         [str(python), "-I", "-m", "nexus.main", "--version"],
         timeout=20, capture=True, cwd=home,
     )
-    validate_version_output(verified.stdout, settings.version)
+    validate_version_output(verified.stdout, version)
     platform = _run(
         [str(python), "-I", "-m", "nexus.main", "--platform-check"],
         timeout=20, capture=True, cwd=home,
@@ -649,8 +670,6 @@ def _install_managed_python_locked(home: Path):
         if password:
             _save_credentials(password, os.environ.get("NEXUS_DATABASE_NAME", "nexus"),
                               os.environ.get("NEXUS_DATABASE_USER", "nexus"))
-    _switch_current(home, target)
-    return home
 
 
 def write_launcher(home: Path) -> Path:

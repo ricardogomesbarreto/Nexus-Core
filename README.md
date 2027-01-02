@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código candidato v0.9.21rc68; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc68-722F37">
+  <img alt="Código candidato v0.9.21rc69; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc69-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## RC69 — instalação e encerramento
+
+O instalador verifica a versão ativa sem reinstalar pacotes sobre ela. Ao sair, o CORE confere se os serviços que iniciou foram encerrados. Consulte as [notas da RC69](docs/RELEASE_NOTES_v0.9.21rc69.md).
 
 ## RC68 — controle do histórico
 
@@ -147,7 +151,7 @@ Corrige leitura de cgroup ilimitado, mantém reserva de 512 MiB, valida admissã
 
 | Referência | Estado confirmado no GitHub |
 |---|---|
-| Pacote desta candidata | **`0.9.21rc68`**, conforme [pyproject.toml](pyproject.toml) |
+| Pacote desta candidata | **`0.9.21rc69`**, conforme [pyproject.toml](pyproject.toml) |
 | Distribuição | [Candidatas publicadas](https://github.com/ricardogomesbarreto/Nexus-Core/releases) após aprovação da CI na main |
 | Última release estável publicada | [`v0.7.2`](https://github.com/ricardogomesbarreto/Nexus-Core/releases/tag/v0.7.2); 0.9.21 ainda candidata |
 | Plataforma e banco | Desktop Linux, Python 3.12+, PostgreSQL local; Ollama e voz conforme modelos/componentes instalados |
