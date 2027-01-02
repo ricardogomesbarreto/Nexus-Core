@@ -166,3 +166,70 @@ def test_archive_opt_out_does_not_delete_saved_conversations(tmp_path):
     session.forget_context()
     assert session.history == []
     assert archive.load() == []
+
+
+def test_rc68_existing_history_retention_and_restart(tmp_path):
+    path = tmp_path / "state" / "history.json"
+    path.parent.mkdir()
+    pairs = [[str(i), f"resposta {i}"] for i in range(12)]
+    path.write_text(json.dumps({"version": 1, "records": pairs}))
+    store = ChatArchive(path)
+    assert store.retention() == (200, 12)
+    store.set_limit(7)
+    assert store.load() == list(map(tuple, pairs[-7:]))
+    reopened = ChatArchive(path)
+    reopened.append("nova", "outra")
+    assert reopened.retention() == (7, 7)
+    assert ChatSession(TextAgent(), archive=reopened).history == (
+        list(map(tuple, pairs[-5:])) + [("nova", "outra")])
+    reopened.set_limit(200)
+    assert len(reopened.load()) == 7
+    reopened.clear()
+    assert reopened.retention() == (200, 0)
+
+
+@pytest.mark.parametrize("limit", [0, 5, 201, True, "6", 6.0])
+def test_rc68_invalid_limit_preserves_bytes(tmp_path, limit):
+    store = ChatArchive(tmp_path / "state" / "history.json")
+    store.append("olá", "oi")
+    before = store.path.read_bytes()
+    with pytest.raises(ChatArchiveError):
+        store.set_limit(limit)
+    assert store.path.read_bytes() == before
+
+
+def test_rc68_corrupt_unicode_cannot_be_overwritten(tmp_path):
+    store = ChatArchive(tmp_path / "state" / "history.json")
+    store.path.parent.mkdir()
+    store.path.write_text(json.dumps({"version": 1, "records": [["a", "\ud800"]]}))
+    before = store.path.read_bytes()
+    with pytest.raises(ChatArchiveError):
+        store.append("algo", "novo")
+    assert store.path.read_bytes() == before
+
+
+def test_rc68_consent_revoked_while_generating(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    entered, release = Event(), Event()
+
+    class WaitingAgent(TextAgent):
+        def run(self, prompt, **kwargs):
+            entered.set()
+            assert release.wait(5)
+            return super().run(prompt, **kwargs)
+
+    archive = ChatArchive(tmp_path / "state" / "history.json")
+    session = ChatSession(WaitingAgent(), archive=archive)
+    with ThreadPoolExecutor(2) as pool:
+        pending = pool.submit(session.ask, "Explique a memória virtual")
+        try:
+            assert entered.wait(2)
+            pool.submit(session.set_archive, None).result(timeout=1)
+            pool.submit(session.set_archive, archive).result(timeout=1)
+        finally:
+            release.set()
+        assert pending.result().outcome.success
+    assert not archive.path.exists()
+    session.ask("Explique o escalonamento")
+    assert [q for q, _ in archive.load()] == ["Explique o escalonamento"]

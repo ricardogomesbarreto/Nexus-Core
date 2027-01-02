@@ -26,7 +26,7 @@ class DesktopPreferences:
     audio_backend: str = "auto"
     listening_enabled: bool = True
     geometry: str = "980x720"
-    remember_history: bool = True
+    remember_history: bool = False
     speech_speed: int = 100
     speech_volume: int = 100
 
