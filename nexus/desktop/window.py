@@ -220,6 +220,7 @@ class DesktopWindow:
         resources.add_command(label="Ferramentas de dados…", command=lambda: open_data_tools(root))
         resources.add_command(label="Medir CPU local…", command=lambda: open_benchmark(root))
         resources.add_separator()
+        resources.add_command(label="Limite do histórico local…", command=self._history_limit)
         resources.add_command(label="Limpar perguntas em fila", command=self._clear_pending_questions)
         menu.add_cascade(label="Recursos", menu=resources)
         menu.add_command(label="Áudio", command=self._audio_panel)
@@ -318,7 +319,7 @@ class DesktopWindow:
             readiness_row, text="Salvar conversas",
             command=self._toggle_archive, style="Nexus.TCheckbutton")
         if (self._saved_preferences is not None
-                and self._saved_preferences.remember_history):
+                and self._saved_preferences.remember_history and not self._history_load_warning):
             self.archive_toggle.state(("selected",))
         self.archive_toggle.pack(side="right", padx=(8, 0))
         self.archive_enabled = _WidgetBoolean(self.archive_toggle)
@@ -770,11 +771,39 @@ class DesktopWindow:
             self._chat_archive_store if self.archive_enabled.get() else None
         )
         self._save_desktop_preferences()
+        if (self._saved_preferences is None
+                or self._saved_preferences.remember_history != self.archive_enabled.get()):
+            self.status.configure(text="Alteração válida só nesta sessão. Confira as preferências.")
+            return
         self.status.configure(
             text=("Salvamento local de conversas ativado."
                   if self.archive_enabled.get()
                   else "Salvamento de novas conversas desativado.")
         )
+
+    def _history_limit(self) -> None:
+        from tkinter import simpledialog
+        store = self._chat_archive_store
+        if self._closing or store is None:
+            return
+        try:
+            current, count = store.retention()
+            limit = simpledialog.askinteger(
+                "Histórico local", f"Há {count} trocas salvas. Quantas deseja manter? (6 a 200)",
+                initialvalue=current, minvalue=6, maxvalue=200, parent=self.root)
+            if limit is None or limit == current or self._closing:
+                return
+            if limit < current and not self.messagebox.askyesno(
+                    "Reduzir histórico",
+                    f"Manter as {limit} trocas mais recentes e apagar permanentemente "
+                    "as anteriores do arquivo local? O texto já exibido continuará na janela.",
+                    parent=self.root):
+                return
+            if not self._closing:
+                store.set_limit(limit)
+                self.status.configure(text=f"Histórico local limitado a {limit} trocas.")
+        except ChatArchiveError:
+            self.status.configure(text="Não foi possível ajustar o histórico local.")
 
     def _clear_saved_history(self) -> None:
         """Explicit, one-time consent; never delete history on app startup."""

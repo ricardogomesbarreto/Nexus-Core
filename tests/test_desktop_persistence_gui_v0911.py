@@ -50,6 +50,9 @@ def test_voice_and_mic_preferences_survive_full_desktop_restart(tmp_path):
             recognizer=Recognizer(), preference_store=pref,
             chat_archive=archive,
         )
+        assert not window.archive_enabled.get()
+        window.archive_enabled.set(True)
+        window._toggle_archive()
         assert window.archive_enabled.get()
         window.voice_choice.set("Masculina")
         window._save_desktop_preferences()
@@ -161,7 +164,16 @@ def test_history_can_be_disabled_and_cleared_with_confirmation(tmp_path, monkeyp
         monkeypatch.setattr(window.messagebox, "askyesno", lambda *a, **kw: False)
         window._clear_saved_history()
         assert len(archive.load()) == 1
+        from tkinter import simpledialog
+        monkeypatch.setattr(simpledialog, "askinteger", lambda *a, **kw: 6)
+        for i in range(8):
+            archive.append(f"pergunta {i}", f"resposta {i}")
+        window._history_limit()
+        assert archive.retention() == (200, 9)
         monkeypatch.setattr(window.messagebox, "askyesno", lambda *a, **kw: True)
+        window._history_limit()
+        assert archive.retention() == (6, 6)
+        assert not window.archive_enabled.get()
         window._clear_saved_history()
         assert archive.load() == []
         assert window.session.history == []

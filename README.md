@@ -10,12 +10,16 @@
   <img alt="Python 3.12 ou superior" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PostgreSQL local" src="https://img.shields.io/badge/PostgreSQL-local-4169E1?logo=postgresql&logoColor=white">
   <img alt="Linux desktop" src="https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black">
-  <img alt="Código candidato v0.9.21rc67; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc67-722F37">
+  <img alt="Código candidato v0.9.21rc68; aceite físico pendente" src="https://img.shields.io/badge/c%C3%B3digo-v0.9.21rc68-722F37">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-2F855A">
   <a href="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml"><img alt="CI do Nexus Core" src="https://github.com/ricardogomesbarreto/Nexus-Core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 # Nexus Core
+
+## RC68 — controle do histórico
+
+Em instalações novas, marque **Salvar conversas** para retomar até seis trocas ao reabrir. Ajuste a retenção em **Recursos → Limite do histórico local**. Consulte as [notas da RC68](docs/RELEASE_NOTES_v0.9.21rc68.md).
 
 ## RC67 — câmera, tela e escuta contínua
 
@@ -143,7 +147,7 @@ Corrige leitura de cgroup ilimitado, mantém reserva de 512 MiB, valida admissã
 
 | Referência | Estado confirmado no GitHub |
 |---|---|
-| Pacote desta candidata | **`0.9.21rc67`**, conforme [pyproject.toml](pyproject.toml) |
+| Pacote desta candidata | **`0.9.21rc68`**, conforme [pyproject.toml](pyproject.toml) |
 | Distribuição | [Candidatas publicadas](https://github.com/ricardogomesbarreto/Nexus-Core/releases) após aprovação da CI na main |
 | Última release estável publicada | [`v0.7.2`](https://github.com/ricardogomesbarreto/Nexus-Core/releases/tag/v0.7.2); 0.9.21 ainda candidata |
 | Plataforma e banco | Desktop Linux, Python 3.12+, PostgreSQL local; Ollama e voz conforme modelos/componentes instalados |
@@ -1783,8 +1787,7 @@ não são carregados silenciosamente. Caso o salvamento falhe, a janela
 avisa o usuário; nenhuma alteração no banco de dados ou no SO é exigida.
 
 **Histórico textual local:** a opção visível **Salvar conversas** inicia
-selecionada para novas instalações, mas pode ser desmarcada a qualquer
-momento. São armazenadas até **200 trocas de mensagens textuais comuns**
+desmarcada para novas instalações. As preferências existentes são preservadas. São armazenadas até **200 trocas de mensagens textuais comuns**
 em `$XDG_DATA_HOME/nexus-core/chat-history.json` (ou
 `~/.local/share/nexus-core/chat-history.json`), com as mesmas
 permissões privadas e gravação atômica. As últimas **6 conversas**

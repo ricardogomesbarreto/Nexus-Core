@@ -61,6 +61,8 @@ class ChatSession:
         self.voice_memory = False
         self.prompt_turn_limit = prompt_turn_limit
         self.prompt_item_limit = prompt_item_limit
+        self._archive_lock = Lock()
+        self._archive_epoch = 0
         self._archive = archive
         self.history: list[tuple[str, str]] = (
             archive.load()[-self.MAX_TURNS:] if archive is not None else []
@@ -73,7 +75,8 @@ class ChatSession:
 
     def set_archive(self, archive: ChatArchive | None) -> None:
         """Enable/disable future text storage without replaying old turns."""
-        with self._lock:
+        with self._archive_lock:
+            self._archive_epoch += 1
             self._archive = archive
             self.last_archive_error = None
 
@@ -83,7 +86,8 @@ class ChatSession:
         if not terms:
             return "Informe um termo de busca."
         with self._lock:
-            turns = (self._archive.load() if self._archive else []) + self.history
+            with self._archive_lock:
+                turns = (self._archive.load() if self._archive else []) + self.history
         results = []
         seen = set()
         for question, answer in reversed(turns):
@@ -127,6 +131,8 @@ class ChatSession:
         with self._lock:
             if self._closed.is_set():
                 raise RuntimeError("A conversa foi encerrada.")
+            with self._archive_lock:
+                epoch = self._archive_epoch
             context = [
                 {"usuario": user[:self.prompt_item_limit],
                  "assistente": assistant[:self.prompt_item_limit]}
@@ -231,16 +237,16 @@ class ChatSession:
                 ))
                 self.history = self.history[-self.MAX_TURNS:]
                 self._previous_was_advisory = advisory_only
-                if self._archive is not None and outcome.tool_result is None:
-                    try:
-                        self._archive.append(message, reply)
-                        self.last_archive_error = None
-                    except ChatArchiveError:
-                        # A disk fault must not turn a valid response into
-                        # a failure; report the unsaved state in the GUI.
-                        self.last_archive_error = (
-                            "Não foi possível salvar esta conversa no disco local."
-                        )
+                with self._archive_lock:
+                    if (epoch == self._archive_epoch and self._archive is not None
+                            and outcome.tool_result is None and not cancelled()):
+                        try:
+                            self._archive.append(message, reply)
+                            self.last_archive_error = None
+                        except ChatArchiveError:
+                            self.last_archive_error = (
+                                "Não foi possível salvar esta conversa no disco local."
+                            )
             return ChatReply(reply, outcome)
 
     def note_visual(self, question: str, description: str) -> None:

@@ -45,34 +45,55 @@ class ChatArchive:
             raise ChatArchiveError("Arquivo de histórico inseguro ou muito grande.")
         return True
 
-    def _read(self) -> list[list[str]]:
+    def _read(self) -> tuple[int, list[list[str]]]:
         if not self._check_path():
-            return []
+            return self.MAX_RECORDS, []
         try:
             with self.path.open("rb") as stream:
                 raw = stream.read(self.MAX_FILE_BYTES + 1)
             if len(raw) > self.MAX_FILE_BYTES:
                 raise ChatArchiveError("Histórico excedeu o tamanho permitido.")
             data = json.loads(raw)
-        except (ValueError, UnicodeError, OSError) as exc:
+        except (ValueError, UnicodeError, OSError, RecursionError) as exc:
             raise ChatArchiveError("Histórico local está corrompido; não foi apagado.") from exc
         if not isinstance(data, dict) or data.get("version") != 1:
             raise ChatArchiveError("Formato do histórico local é incompatível.")
+        limit = data.get("limit", self.MAX_RECORDS)
+        if type(limit) is not int or not 6 <= limit <= self.MAX_RECORDS:
+            raise ChatArchiveError("Limite de histórico inválido.")
         records = data.get("records")
-        if not isinstance(records, list) or len(records) > self.MAX_RECORDS:
+        if not isinstance(records, list) or len(records) > limit:
             raise ChatArchiveError("Registros de histórico locais inválidos.")
         for record in records:
             if (not isinstance(record, list) or len(record) != 2
                     or any(not isinstance(v, str) or len(v) > self.MAX_ENTRY_CHARS
                            for v in record)):
                 raise ChatArchiveError("Histórico local contém registro inválido.")
-        return records
+        try:
+            for question, answer in records:
+                question.encode("utf-8")
+                answer.encode("utf-8")
+        except UnicodeError as exc:
+            raise ChatArchiveError("Texto inválido no histórico local.") from exc
+        return limit, records
+
+    def retention(self) -> tuple[int, int]:
+        with self._lock:
+            limit, records = self._read()
+            return limit, len(records)
+
+    def set_limit(self, limit: int) -> None:
+        if type(limit) is not int or not 6 <= limit <= self.MAX_RECORDS:
+            raise ChatArchiveError("Escolha de 6 a 200 trocas.")
+        with self._lock:
+            _, records = self._read()
+            self._write(records[-limit:], limit)
 
     def load(self) -> list[tuple[str, str]]:
         with self._lock:
-            return [tuple(record) for record in self._read()]
+            return [tuple(record) for record in self._read()[1]]
 
-    def _write(self, records: list[list[str]]) -> None:
+    def _write(self, records: list[list[str]], limit: int) -> None:
         folder = self.path.parent
         try:
             if folder.is_symlink():
@@ -83,7 +104,7 @@ class ChatArchive:
             folder.chmod(0o700)
             self._check_path()
             raw = json.dumps(
-                {"version": 1, "records": records[-self.MAX_RECORDS:]},
+                {"version": 1, "limit": limit, "records": records},
                 ensure_ascii=False, separators=(",", ":"),
             ).encode("utf-8")
             if len(raw) > self.MAX_FILE_BYTES:
@@ -98,7 +119,7 @@ class ChatArchive:
                 os.replace(temporary, self.path)
             finally:
                 Path(temporary).unlink(missing_ok=True)
-        except OSError as exc:
+        except (OSError, UnicodeError) as exc:
             raise ChatArchiveError("Não foi possível salvar histórico neste computador.") from exc
 
     def append(self, question: str, answer: str) -> None:
@@ -106,12 +127,12 @@ class ChatArchive:
                 or not question.strip() or not answer.strip()):
             raise ChatArchiveError("Registro de conversa inválido.")
         with self._lock:
-            records = self._read()
+            limit, records = self._read()
             records.append([
                 question[:self.MAX_ENTRY_CHARS],
                 answer[:self.MAX_ENTRY_CHARS],
             ])
-            self._write(records[-self.MAX_RECORDS:])
+            self._write(records[-limit:], limit)
 
     def clear(self) -> None:
         """Permanently delete the archive after explicit UI confirmation."""
